@@ -1,0 +1,24 @@
+# /opt/stack/promtail-config.yml (/etc/promtail/config.yml is a symlink to it so the sidecar can
+# validate + commit it). Set `host` to this machine's name: the agent's /logs and alert prompts use the host label.
+server:
+  http_listen_port: 9080
+positions:
+  filename: /var/lib/promtail/positions.yaml
+clients:
+  - url: http://localhost:3100/loki/api/v1/push
+scrape_configs:
+  - job_name: system
+    static_configs:
+      - targets: [localhost]
+        labels:
+          job: varlogs
+          host: mon-host
+          __path__: /var/log/*log
+  - job_name: journal
+    journal:
+      json: false
+      labels:
+        host: mon-host
+    relabel_configs:
+      - source_labels: ['__journal__systemd_unit']
+        target_label: unit

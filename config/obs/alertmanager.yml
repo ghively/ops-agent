@@ -1,0 +1,22 @@
+# Alertmanager config with the ops-agent webhook receiver (/opt/stack/alertmanager/alertmanager.yml;
+# the copy in obs-operator/stack/alertmanager/ is the earlier 'null'-receiver baseline).
+# The bearer token is read from webhook_token next to this file (git-ignored, mode 400, owned by the container user
+# nobody); the same value is ALERT_WEBHOOK_TOKEN in the agent's ops.env.
+#   printf '%s' "$ALERT_WEBHOOK_TOKEN" > /opt/stack/alertmanager/webhook_token
+#   chown nobody:nogroup /opt/stack/alertmanager/webhook_token && chmod 400 /opt/stack/alertmanager/webhook_token
+route:
+  receiver: ops-agent
+  group_by: ['alertname', 'job']
+  group_wait: 30s
+  group_interval: 5m
+  repeat_interval: 4h
+receivers:
+  - name: 'null'
+  - name: ops-agent
+    webhook_configs:
+      - url: http://AGENT_HOST:8080/alerts/webhook   # the agent container's published port
+        send_resolved: true
+        http_config:
+          authorization:
+            type: Bearer
+            credentials_file: /etc/alertmanager/webhook_token

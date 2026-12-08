@@ -1,0 +1,1 @@
+{"name":"service-lifecycle","states":[{"name":"discovered","color":"#6b7280"},{"name":"mapped","color":"#3b82f6"},{"name":"verified","color":"#22c55e"},{"name":"retired","color":"#ef4444","terminal":true}],"transitions":[{"from":"discovered","to":"mapped"},{"from":"mapped","to":"verified"},{"from":"verified","to":"retired"},{"from":"mapped","to":"discovered"}]}

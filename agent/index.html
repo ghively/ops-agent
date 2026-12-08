@@ -1,0 +1,308 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#17212b">
+<title>Ops agent</title>
+<style>
+/* Dark chat theme tokens. */
+:root{
+  --bg-app:#0e1621;--bg-panel:#17212b;--bg-field:#242f3d;--bg-hover:#202b36;--bg-active:#2b5278;
+  --bubble-in:#182533;--bubble-out:#2b5278;--pop-2:#2b3a4a;
+  --accent:#5eb5f7;--accent-strong:#3e85f7;--text:#f5f5f5;--text-2:#a8b3c1;--muted:#6c7883;
+  --ok:#4dcd5e;--bad:#e8717e;
+  --font:Roboto,"Segoe UI",system-ui,-apple-system,sans-serif;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%}
+body{font:15px/1.45 var(--font);background:var(--bg-app);color:var(--text);overflow:hidden}
+button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px;border-radius:6px}
+.app{display:flex;height:100dvh}
+.side{width:320px;flex:none;background:var(--bg-panel);border-right:1px solid var(--bg-app);display:flex;flex-direction:column}
+.side-head{height:56px;display:flex;align-items:center;gap:12px;padding:0 18px}
+.side-head h1{font-size:16px;font-weight:500}
+.side-head .sub{font-size:12px;color:var(--muted)}
+.side-list{overflow-y:auto;flex:1}
+.row{display:flex;gap:12px;align-items:center;padding:9px 12px;margin:0 6px;border-radius:10px;cursor:pointer;width:calc(100% - 12px);text-align:left}
+.row:hover{background:var(--bg-hover)}
+.row.active{background:var(--bg-active)}
+.row.active .preview,.row.active .time{color:#c9d6e4}
+.row.active .preview b{color:#fff}
+.row.active .dot{border-color:var(--bg-active)}
+.av{width:54px;height:54px;border-radius:50%;flex:none;display:grid;place-items:center;position:relative;color:#fff;background:linear-gradient(135deg,#6a9fd8,#4a7db5)}
+.av svg{width:26px;height:26px}
+.dot{position:absolute;right:1px;bottom:1px;width:14px;height:14px;border-radius:50%;background:var(--ok);border:3px solid var(--bg-panel)}
+.dot.off{background:var(--muted)}
+.row-main{min-width:0;flex:1}
+.row-top{display:flex;justify-content:space-between;gap:8px}
+.name{font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.time{font-size:12px;color:var(--muted);flex:none}
+.preview{font-size:14px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.preview b{color:var(--accent);font-weight:400}
+.section{font-size:12px;color:var(--muted);text-transform:uppercase;letter-spacing:.06em;padding:16px 12px 4px 18px;display:flex;justify-content:space-between;align-items:center}
+.svc{display:flex;align-items:center;gap:10px;padding:7px 18px;font-size:14px}
+.svc i{width:8px;height:8px;border-radius:50%;background:var(--muted);flex:none}
+.svc.up i{background:var(--ok);box-shadow:0 0 0 3px rgba(77,205,94,.15)}
+.svc.down i{background:var(--bad);box-shadow:0 0 0 3px rgba(232,113,126,.15)}
+.svc span{flex:1}
+.svc small{color:var(--muted);font-size:12px;font-variant-numeric:tabular-nums}
+.svc.down small{color:var(--bad)}
+.sug{padding:7px 12px}.sug .preview{color:var(--text-2)}
+.side-foot{padding:12px 18px;font-size:12px;color:var(--muted);display:flex;justify-content:space-between;align-items:center;border-top:1px solid var(--bg-app)}
+.link{color:var(--accent);font-size:12px}
+.chat{flex:1;display:flex;flex-direction:column;min-width:0}
+.chat-head{height:56px;background:var(--bg-panel);display:flex;align-items:center;gap:12px;padding:0 12px 0 16px;border-bottom:1px solid var(--bg-app);flex:none}
+.chat-head .av{width:42px;height:42px}
+.chat-head .av svg{width:22px;height:22px}
+.status{font-size:13px;color:var(--accent)}
+.status.idle{color:var(--muted)}
+.icon-btn{width:40px;height:40px;border-radius:50%;display:grid;place-items:center;color:var(--muted);flex:none}
+.icon-btn:hover{background:var(--bg-hover);color:var(--text-2)}
+.icon-btn svg{width:22px;height:22px}
+.icon-btn.sm{width:28px;height:28px}.icon-btn.sm svg{width:16px;height:16px}
+.back{display:none}
+.msgs{flex:1;overflow-y:auto;display:flex;flex-direction:column;padding:16px max(16px,calc((100% - 760px)/2)) 8px;
+  background:var(--bg-app) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='60' height='60'%3E%3Cpath d='M30 0l30 30-30 30L0 30z' fill='none' stroke='%23ffffff' stroke-opacity='.03'/%3E%3C/svg%3E")}
+.msgs::-webkit-scrollbar,.side-list::-webkit-scrollbar{width:6px}
+.msgs::-webkit-scrollbar-thumb,.side-list::-webkit-scrollbar-thumb{background:var(--pop-2);border-radius:3px}
+.msgs,.side-list{scrollbar-width:thin;scrollbar-color:var(--pop-2) transparent}
+.day{display:flex;justify-content:center;margin:10px 0}
+.day span{background:rgba(0,0,0,.3);color:var(--text-2);font-size:13px;padding:3px 10px;border-radius:12px}
+.msg{display:flex;margin:3px 0;animation:in .3s ease}
+.msg.out{justify-content:flex-end}
+@keyframes in{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
+.bubble{max-width:min(560px,85%);padding:7px 11px;border-radius:12px;background:var(--bubble-in);border-bottom-left-radius:4px;overflow-wrap:anywhere}
+.out .bubble{background:var(--bubble-out);border-bottom-left-radius:12px;border-bottom-right-radius:4px}
+.bubble p{margin:0 0 6px}.bubble p:last-of-type{margin-bottom:0}
+.bubble ul,.bubble ol{margin:4px 0 6px 20px}
+.bubble code{font:13px/1.4 ui-monospace,"JetBrains Mono",monospace;background:rgba(0,0,0,.25);padding:1px 5px;border-radius:4px}
+.bubble pre{background:rgba(0,0,0,.3);padding:8px 10px;border-radius:8px;overflow-x:auto;margin:6px 0}
+.bubble pre code{background:none;padding:0}
+.bubble a{color:var(--accent)}
+.bubble h4{font-size:15px;font-weight:500;margin:6px 0 2px}
+.meta{float:right;margin:6px -4px -4px 12px;font-size:12px;color:var(--muted);display:flex;gap:4px;align-items:center;font-variant-numeric:tabular-nums}
+.out .meta{color:#8fb3d6}
+.meta svg{width:16px;height:12px;color:var(--ok)}
+.chips{display:flex;flex-wrap:wrap;gap:4px;margin-top:6px;clear:both}
+.chip{font-size:11.5px;color:var(--accent);background:rgba(94,181,247,.1);border-radius:10px;padding:1px 8px}
+.err .bubble{background:#3a1f26}
+.typing{display:flex;gap:4px;padding:12px 14px}
+.typing i{width:7px;height:7px;border-radius:50%;background:var(--muted);animation:b 1.4s infinite}
+.typing i:nth-child(2){animation-delay:.2s}.typing i:nth-child(3){animation-delay:.4s}
+@keyframes b{0%,60%,100%{transform:none;opacity:.5}30%{transform:translateY(-5px);opacity:1}}
+.empty{margin:auto;text-align:center;max-width:440px;padding:40px 16px;color:var(--text-2)}
+.empty .av{margin:0 auto 14px;width:72px;height:72px}
+.empty .av svg{width:34px;height:34px}
+.empty h2{font-size:18px;font-weight:500;color:var(--text);margin-bottom:6px}
+.suggest{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;margin-top:16px}
+.suggest button{background:var(--bg-panel);border:1px solid var(--bg-field);border-radius:16px;padding:6px 12px;font-size:14px;color:var(--text-2)}
+.suggest button:hover{border-color:var(--accent);color:var(--text)}
+.composer{background:var(--bg-panel);padding:8px max(12px,calc((100% - 784px)/2)) calc(8px + env(safe-area-inset-bottom));display:flex;gap:8px;align-items:flex-end;flex:none}
+.field{flex:1;background:var(--bg-field);border-radius:22px;display:flex;align-items:flex-end;padding:0 16px}
+textarea{flex:1;background:none;border:0;outline:0;color:var(--text);font:15px/1.4 var(--font);resize:none;max-height:120px;padding:11px 0}
+textarea::placeholder{color:var(--muted)}
+.send{width:44px;height:44px;border-radius:50%;background:var(--accent-strong);color:#fff;display:grid;place-items:center;flex:none;transition:transform .15s}
+.send:hover{transform:scale(1.06)}.send:active{transform:scale(.94)}
+.send:disabled{opacity:.45;transform:none;cursor:default}
+.send svg{width:22px;height:22px}
+.gate{position:fixed;inset:0;background:var(--bg-app);display:none;place-items:center;z-index:9}
+.gate.show{display:grid}
+.gate form{background:var(--bg-panel);padding:28px;border-radius:14px;width:min(380px,92vw);text-align:center;box-shadow:0 10px 40px rgba(0,0,0,.4)}
+.gate h2{font-size:18px;font-weight:500;margin:12px 0 4px}
+.gate p{color:var(--muted);font-size:14px;margin-bottom:16px}
+.gate input{width:100%;background:var(--bg-field);border:0;border-radius:10px;padding:12px 14px;color:var(--text);font:15px var(--font);outline:0}
+.gate input:focus{box-shadow:0 0 0 2px var(--accent)}
+.gate button{margin-top:12px;width:100%;background:var(--accent-strong);border-radius:10px;padding:11px;font-weight:500}
+.gate .av{margin:0 auto}
+.gate .bad{color:var(--bad);font-size:13px;min-height:18px;margin-top:8px}
+@media (max-width:768px){
+  .side{width:100%}.chat{display:none}
+  .app.in-chat .side{display:none}.app.in-chat .chat{display:flex}
+  .back{display:grid}
+}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style></head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-bot" viewBox="0 0 24 24"><path fill="currentColor" d="M12 2a1 1 0 0 1 1 1v1.07A7 7 0 0 1 19 11v5a3 3 0 0 1-3 3H8a3 3 0 0 1-3-3v-5a7 7 0 0 1 6-6.93V3a1 1 0 0 1 1-1zm-3 9.5a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3zm6 0a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3zM3 12a1 1 0 0 1 1 1v2a1 1 0 1 1-2 0v-2a1 1 0 0 1 1-1zm18 0a1 1 0 0 1 1 1v2a1 1 0 1 1-2 0v-2a1 1 0 0 1 1-1z"/></symbol>
+  <symbol id="i-send" viewBox="0 0 24 24"><path fill="currentColor" d="M3.4 20.4l17.45-7.48a1 1 0 0 0 0-1.84L3.4 3.6a.99.99 0 0 0-1.39.91L2 9.12c0 .5.37.93.87.99L17 12 2.87 13.88c-.5.07-.87.5-.87 1l.01 4.61c0 .71.73 1.2 1.39.91z"/></symbol>
+  <symbol id="i-back" viewBox="0 0 24 24"><path fill="currentColor" d="M20 11H7.83l5.59-5.59L12 4l-8 8 8 8 1.41-1.41L7.83 13H20v-2z"/></symbol>
+  <symbol id="i-refresh" viewBox="0 0 24 24"><path fill="currentColor" d="M17.65 6.35A7.96 7.96 0 0 0 12 4a8 8 0 1 0 7.73 10h-2.08A6 6 0 1 1 12 6c1.66 0 3.14.69 4.22 1.78L13 11h7V4l-2.35 2.35z"/></symbol>
+  <symbol id="i-check" viewBox="0 0 16 12"><path fill="none" stroke="currentColor" stroke-width="1.6" d="M1 6.5l3 3L10 3M6 9.5l1 0L13 3"/></symbol>
+</svg>
+
+<div class="gate" id="gate"><form id="gateForm">
+  <div class="av"><svg><use href="#i-bot"/></svg></div>
+  <h2>Ops agent</h2><p>Paste your access token. It stays in this browser.</p>
+  <input id="tok" type="password" autocomplete="current-password" placeholder="Access token" aria-label="Access token">
+  <button type="submit">Sign in</button><div class="bad" id="gateErr"></div>
+</form></div>
+
+<div class="app" id="app">
+  <aside class="side">
+    <div class="side-head"><div><h1>Ops</h1><div class="sub" id="who">knowledge &amp; platform</div></div></div>
+    <div class="side-list">
+      <button class="row active" id="agentRow" aria-label="Open chat with Ops agent">
+        <div class="av"><svg><use href="#i-bot"/></svg><span class="dot off" id="agentDot"></span></div>
+        <div class="row-main">
+          <div class="row-top"><span class="name">Ops agent</span><span class="time" id="lastTime"></span></div>
+          <div class="preview" id="lastPreview">Ask about runbooks, lessons, services</div>
+        </div>
+      </button>
+      <div class="section"><span>Services</span>
+        <button class="icon-btn sm" id="refresh" aria-label="Refresh service status"><svg><use href="#i-refresh"/></svg></button></div>
+      <div id="svcs"><div class="svc"><i></i><span>Checking…</span></div></div>
+      <div class="section"><span>Try asking</span></div>
+      <div id="sideSuggest"></div>
+    </div>
+    <div class="side-foot"><span>DeepSeek V4.1 Flash · KiwiFS</span></div>
+  </aside>
+  <main class="chat">
+    <header class="chat-head">
+      <button class="icon-btn back" id="back" aria-label="Back"><svg><use href="#i-back"/></svg></button>
+      <div class="av"><svg><use href="#i-bot"/></svg></div>
+      <div style="flex:1;min-width:0"><div class="name">Ops agent</div><div class="status idle" id="status">online</div></div>
+    </header>
+    <div class="msgs" id="msgs" aria-live="polite"></div>
+    <form class="composer" id="composer">
+      <div class="field"><textarea id="q" rows="1" placeholder="Message" aria-label="Message"></textarea></div>
+      <button class="send" id="send" type="submit" aria-label="Send" disabled><svg><use href="#i-send"/></svg></button>
+    </form>
+  </main>
+</div>
+
+<script>
+// XSS note: every server/model string is passed through esc() before it reaches innerHTML;
+// md() escapes the whole text first and only then adds its own fixed tags.
+const SUGGEST = ["Is everything up?", "How do I restore the knowledge base?", "Why might search miss a note?", "What should I check if sync stops pushing?"];
+const TOOL_LABEL = {kb_search: "searched KB", kb_read: "read page", service_status: "checked services"};
+const $ = id => document.getElementById(id);
+let tok = localStorage.getItem("oatok") || "";
+let busy = false, lastDay = "", timer = null;
+
+const esc = s => String(s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+function md(src) {
+  const blocks = [];
+  src = src.replace(/```[^\n]*\n?([\s\S]*?)```/g, (_, c) => { blocks.push(c); return "\u0000" + (blocks.length - 1) + "\u0000"; });
+  const inline = t => esc(t)
+    .replace(/`([^`]+)`/g, "<code>$1</code>")
+    .replace(/\*\*([^*]+)\*\*/g, "<b>$1</b>")
+    .replace(/(^|[\s(])\*([^*\s][^*]*)\*/g, "$1<i>$2</i>")
+    .replace(/\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)/g, '<a href="$2" target="_blank" rel="noopener">$1</a>');
+  const out = []; let list = null;
+  for (const raw of src.split("\n")) {
+    const line = raw.trimEnd();
+    const code = line.match(/^\u0000(\d+)\u0000$/);
+    const li = line.match(/^\s*(?:[-*•]|\d+[.)])\s+(.*)/);
+    if (li) { const tag = /^\s*\d/.test(line) ? "ol" : "ul"; if (list !== tag) { if (list) out.push("</" + list + ">"); list = tag; out.push("<" + tag + ">"); } out.push("<li>" + inline(li[1]) + "</li>"); continue; }
+    if (list) { out.push("</" + list + ">"); list = null; }
+    if (code) out.push("<pre><code>" + esc(blocks[+code[1]].replace(/\n$/, "")) + "</code></pre>");
+    else if (/^#{1,6}\s/.test(line)) out.push("<h4>" + inline(line.replace(/^#+\s/, "")) + "</h4>");
+    else if (line) out.push("<p>" + inline(line) + "</p>");
+  }
+  if (list) out.push("</" + list + ">");
+  return out.join("");
+}
+const hhmm = d => d.toLocaleTimeString([], {hour: "2-digit", minute: "2-digit"});
+const plain = t => t.replace(/[*`#]/g, "").replace(/\s+/g, " ").slice(0, 80);
+
+function dayPill(label) {
+  if (label === lastDay) return; lastDay = label;
+  const el = document.createElement("div"); el.className = "day";
+  const s = document.createElement("span"); s.textContent = label; el.appendChild(s); $("msgs").appendChild(el);
+}
+function bubble(role, text, opts = {}) {
+  $("msgs").querySelector(".empty")?.remove();
+  const live = !opts.history, now = new Date();
+  dayPill(live ? "Today" : "Earlier");
+  const row = document.createElement("div");
+  row.className = "msg " + (role === "user" ? "out" : "in") + (opts.error ? " err" : "");
+  const b = document.createElement("div"); b.className = "bubble";
+  const meta = '<span class="meta">' + (live ? hhmm(now) : "") + (opts.secs ? " · " + esc(opts.secs) + " s" : "") +
+    (role === "user" && live ? '<svg><use href="#i-check"/></svg>' : "") + "</span>";
+  b.innerHTML = meta + (role === "user" ? "<p>" + esc(text).replace(/\n/g, "<br>") + "</p>" : md(text));
+  if (opts.tools && opts.tools.length) {
+    const chips = [...new Set(opts.tools)].map(t => '<span class="chip">' + esc(TOOL_LABEL[t] || t) + "</span>").join("");
+    b.insertAdjacentHTML("beforeend", '<div class="chips">' + chips + "</div>");
+  }
+  row.appendChild(b); $("msgs").appendChild(row);
+  $("msgs").scrollTop = $("msgs").scrollHeight;
+  if (live) { $("lastTime").textContent = hhmm(now); $("lastPreview").innerHTML = (role === "user" ? "<b>You:</b> " : "") + esc(plain(text)); }
+  return row;
+}
+function emptyState() {
+  $("msgs").innerHTML = '<div class="empty"><div class="av"><svg><use href="#i-bot"/></svg></div><h2>Ops knowledge &amp; platform agent</h2>' +
+    "<p>Answers from the knowledge base and live service checks, and names the page it used.</p>" +
+    '<div class="suggest">' + SUGGEST.map(s => "<button>" + esc(s) + "</button>").join("") + "</div></div>";
+  $("msgs").querySelectorAll(".suggest button").forEach(b => b.onclick = () => ask(b.textContent));
+}
+
+async function api(path, opts = {}) {
+  const r = await fetch(path, {...opts, headers: {"Content-Type": "application/json", "Authorization": "Bearer " + tok}});
+  if (!r.ok) throw new Error("HTTP " + r.status);
+  return r.json();
+}
+function showGate(err = "") { $("gate").classList.add("show"); $("gateErr").textContent = err; setTimeout(() => $("tok").focus(), 50); }
+
+async function loadStatus() {
+  $("svcs").style.opacity = .5;
+  try {
+    const {services} = await api("status");
+    $("svcs").innerHTML = services.map(s => {
+      const ms = (s.detail.match(/(\d+) ms/) || [])[1];
+      return '<div class="svc ' + (s.up ? "up" : "down") + '" title="' + esc(s.detail) + '"><i></i><span>' + esc(s.name) +
+        "</span><small>" + (s.up ? (ms ? esc(ms) + " ms" : "up") : "down") + "</small></div>";
+    }).join("");
+    $("agentDot").classList.remove("off");
+  } catch (e) { if (e.message !== "unauthorized") { $("svcs").innerHTML = '<div class="svc down"><i></i><span>Status unavailable</span></div>'; $("agentDot").classList.add("off"); } }
+  $("svcs").style.opacity = 1;
+}
+async function loadHistory() {
+  try {
+    const h = await api("history");
+    $("who").textContent = "signed in as " + h.user;
+    $("msgs").innerHTML = ""; lastDay = "";
+    if (!h.messages.length) return emptyState();
+    h.messages.forEach(m => bubble(m.role, m.text, {history: true}));
+    $("lastPreview").textContent = plain(h.messages[h.messages.length - 1].text);
+  } catch (e) { if (e.message !== "unauthorized") emptyState(); }
+}
+
+async function ask(text) {
+  text = text.trim(); if (!text || busy) return;
+  busy = true; $("send").disabled = true; $("q").value = ""; grow();
+  bubble("user", text);
+  const typing = document.createElement("div"); typing.className = "msg in";
+  typing.innerHTML = '<div class="bubble typing" aria-label="Agent is typing"><i></i><i></i><i></i></div>';
+  $("msgs").appendChild(typing); $("msgs").scrollTop = $("msgs").scrollHeight;
+  $("status").textContent = "thinking…"; $("status").classList.remove("idle");
+  try {
+    const j = await api("chat", {method: "POST", body: JSON.stringify({message: text})});
+    typing.remove(); bubble("assistant", j.answer || "(no answer)", {tools: j.tools, secs: j.seconds});
+  } catch (e) {
+    typing.remove(); if (e.message !== "unauthorized") bubble("assistant", "Something went wrong (" + e.message + "). Try again.", {error: true});
+  }
+  busy = false; $("status").textContent = "online"; $("status").classList.add("idle"); $("send").disabled = !$("q").value.trim(); $("q").focus();
+}
+
+function grow() { const t = $("q"); t.style.height = "auto"; t.style.height = Math.min(t.scrollHeight, 120) + "px"; }
+$("q").addEventListener("input", () => { grow(); $("send").disabled = busy || !$("q").value.trim(); });
+$("q").addEventListener("keydown", e => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); ask($("q").value); } });
+$("composer").onsubmit = e => { e.preventDefault(); ask($("q").value); };
+$("refresh").onclick = loadStatus;
+$("agentRow").onclick = () => { $("app").classList.add("in-chat"); $("q").focus(); };
+$("back").onclick = () => $("app").classList.remove("in-chat");
+$("sideSuggest").innerHTML = SUGGEST.map(s => '<button class="row sug"><span class="preview">' + esc(s) + "</span></button>").join("");
+$("sideSuggest").querySelectorAll("button").forEach(b => b.onclick = () => { $("app").classList.add("in-chat"); ask(b.textContent); });
+$("gateForm").onsubmit = async e => {
+  e.preventDefault(); tok = $("tok").value.trim(); if (!tok) return;
+  try { await api("status"); localStorage.setItem("oatok", tok); $("gate").classList.remove("show"); start(); }
+  catch (_) { $("gateErr").textContent = "That token was not accepted."; }
+};
+function start() {
+  loadHistory(); loadStatus(); clearInterval(timer); timer = setInterval(loadStatus, 60000);
+  if (innerWidth <= 768) $("app").classList.add("in-chat");
+}
+start();
+</script>
+</body></html>

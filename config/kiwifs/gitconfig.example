@@ -1,0 +1,7 @@
+# -> ${KIWI_DATA}/secrets/gitconfig (no secrets). Lets git inside the container use the mounted dirs.
+[safe]
+    directory = /data
+    directory = /data-runs
+[credential]
+    helper = store --file=/root/.git-credentials
+# ${KIWI_DATA}/secrets/git-credentials (mode 600) holds one line: http://USER:TOKEN@git.example.lan:3000

@@ -1,0 +1,23 @@
+{
+  "type": "object",
+  "required": [
+    "type",
+    "title",
+    "status",
+    "host"
+  ],
+  "properties": {
+    "type": {
+      "const": "project"
+    },
+    "title": {
+      "type": "string"
+    },
+    "status": {
+      "type": "string"
+    },
+    "host": {
+      "type": "string"
+    }
+  }
+}

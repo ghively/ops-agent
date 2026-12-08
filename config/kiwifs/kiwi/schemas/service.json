@@ -1,0 +1,37 @@
+{
+  "type": "object",
+  "required": [
+    "type",
+    "title",
+    "status",
+    "host",
+    "ct",
+    "role"
+  ],
+  "properties": {
+    "type": {
+      "const": "service"
+    },
+    "title": {
+      "type": "string"
+    },
+    "status": {
+      "type": "string"
+    },
+    "host": {
+      "type": "string"
+    },
+    "ct": {
+      "type": "string"
+    },
+    "role": {
+      "type": "string"
+    },
+    "ports": {
+      "type": "string"
+    },
+    "data_class": {
+      "type": "string"
+    }
+  }
+}

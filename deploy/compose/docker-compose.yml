@@ -1,0 +1,175 @@
+# Single-host option (any Linux + Docker): agent + UI, and optionally KiwiFS and LiteLLM on the same box.
+#   cd deploy/compose
+#   cp .env.example .env                               # compose variables (ports, paths, fixed IPs)
+#   cp ../../config/agent/agent.env.example agent.env  # then fill; chmod 600 agent.env ops.env
+#   cp ../../config/agent/ops.env.example ops.env
+#   cp ../../config/agent/services.yaml.example services.yaml   # service map (edit)
+#   docker compose up -d --build                                # agent + ui only (KiwiFS/LiteLLM elsewhere)
+#   docker compose --profile kb --profile llm up -d --build     # everything on this host
+# With the kb/llm profiles, point agent.env at the internal names: KIWI_URL=http://kiwifs:3333,
+# LITELLM_URL=http://litellm:4000/v1. Observability (Prometheus/Loki/Grafana/Alertmanager/Wazuh + obs-operator)
+# is deployed separately (deploy/DEPLOY.md step 3-4); without it those tools just return errors.
+name: ops-agent
+
+x-hardening: &hardening
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  pids_limit: 256
+
+services:
+  agent:
+    build: ../../agent
+    image: ops-agent:local
+    container_name: ops-agent
+    restart: unless-stopped
+    <<: *hardening
+    user: "1000:1000"
+    env_file:
+      - ${AGENT_ENV_DIR:-.}/agent.env
+      - ${AGENT_ENV_DIR:-.}/ops.env
+    environment:
+      OA_APPROVAL_SELFTEST: "${OA_APPROVAL_SELFTEST:-0}"
+      CHART_FENCE: chart                      # the UI renders ```chart fences
+      STATUS_DIR: /status
+      PYTHONDONTWRITEBYTECODE: "1"
+    ports:
+      - "${AGENT_PORT:-8080}:8080"             # classic page + API; Alertmanager posts to /alerts/webhook here
+    volumes:
+      - sessions:/data/sessions
+      - ${AGENT_STATUS_DIR:-./status}:/status:ro
+      # Service map (config/agent/services.yaml.example); agent.env SERVICE_MAP_FILE=/config/services.yaml
+      - ${SERVICE_MAP_FILE:-./services.yaml}:/config/services.yaml:ro
+    tmpfs:
+      - /tmp:size=64m,mode=1777
+      - /home/agent:size=16m,uid=1000,gid=1000,mode=0700
+    mem_limit: 1g
+    healthcheck:
+      test: ["CMD", "python3", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/health', timeout=4)"]
+      interval: 30s
+      timeout: 6s
+      retries: 3
+    networks:
+      ops:
+        ipv4_address: ${AGENT_IP:-172.31.0.10}
+
+  ui:
+    build:
+      context: ../../ui
+      args:
+        NEXT_PUBLIC_KIWI_URL: ${NEXT_PUBLIC_KIWI_URL:-}   # KB page links (inlined at build; empty = no links)
+    image: ops-agent-ui:local
+    container_name: ops-agent-ui
+    restart: unless-stopped
+    <<: *hardening
+    user: "1001:1001"
+    environment:
+      OA_AGENT_URL: http://agent:8080
+      # Host(s) running `tailscale serve`: only their requests may carry Tailscale identity (empty = never)
+      TAILSCALE_SERVE_HOSTS: ${TAILSCALE_SERVE_HOSTS:-}
+    ports:
+      - "${UI_PORT:-8090}:3000"
+    depends_on:
+      - agent
+    tmpfs:
+      - /tmp:size=64m,mode=1777
+      - /app/apps/app/.next/cache:size=128m,uid=1001,gid=1001,mode=0755
+    mem_limit: 768m
+    networks:
+      ops:
+        # Must be listed in the agent's TRUSTED_PROXIES (the UI forwards the browser's X-Forwarded-For).
+        ipv4_address: ${UI_IP:-172.31.0.20}
+
+  # ---- optional: KiwiFS on this host (profile kb). Data + config.toml + kiwi.env under KIWI_DATA. -------------
+  kiwifs-ollama:
+    profiles: ["kb"]
+    image: ollama/ollama@sha256:a61a8fd395dbb931cc8cb1b5da7a2510746575c87113fdc45b647ee59ef7f808
+    container_name: kiwifs-ollama
+    restart: unless-stopped
+    environment:
+      OLLAMA_HOST: 0.0.0.0:11434
+      OLLAMA_NUM_PARALLEL: "4"
+      OLLAMA_KEEP_ALIVE: "24h"
+    volumes:
+      - kiwifs_ollama:/root/.ollama
+    networks:
+      ops:
+        aliases: [ollama-embed]
+
+  kiwifs:
+    profiles: ["kb"]
+    image: ameliaanhlam/kiwifs@sha256:54641b6e5d31d74b58b2a5f974fd4ce2bf824814d0a0bfd94b1b75c9e21b119a
+    container_name: kiwifs
+    user: "0:0"
+    restart: unless-stopped
+    command: ["serve", "--root", "/data", "--port", "3333"]
+    env_file:
+      - ${KIWI_DATA:-/srv/kiwifs}/secrets/kiwi.env
+    depends_on:
+      - kiwifs-ollama
+    ports:
+      - "${KIWI_PORT:-3333}:3333"
+    volumes:
+      - ${KIWI_DATA:-/srv/kiwifs}/joint:/data
+      - ${KIWI_DATA:-/srv/kiwifs}/runs:/data-runs
+    networks: [ops]
+    # In config.toml set [search.vector.embedder] base_url = "http://ollama-embed:11434" for this layout.
+
+  # ---- optional: LiteLLM on this host (profile llm). Uses ../../config/litellm/config.yaml + litellm.env. -------
+  litellm-db:
+    profiles: ["llm"]
+    image: postgres@sha256:f2f98726820d0342055351c6e9d36e705f5bfffb3dd53ff556325114b08afb6d
+    container_name: litellm-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: litellm
+      POSTGRES_USER: litellm
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-}
+    volumes:
+      - litellm_pg:/var/lib/postgresql/data
+    networks:
+      ops:
+        aliases: [db]
+
+  litellm-ollama:
+    profiles: ["llm"]
+    image: ollama/ollama@sha256:a61a8fd395dbb931cc8cb1b5da7a2510746575c87113fdc45b647ee59ef7f808
+    container_name: litellm-ollama
+    restart: unless-stopped
+    environment:
+      OLLAMA_HOST: 0.0.0.0:11434
+      OLLAMA_NUM_PARALLEL: "1"
+    volumes:
+      - litellm_ollama:/root/.ollama
+    networks:
+      ops:
+        aliases: [ollama]   # config/litellm/config.yaml uses http://ollama:11434
+
+  litellm:
+    profiles: ["llm"]
+    image: ghcr.io/berriai/litellm@sha256:f14d0a035d84d1a8bc98538faf5999e456641fd4cfa191822fd4be1934c1f4f6
+    container_name: litellm
+    restart: unless-stopped
+    env_file:
+      - ${AGENT_ENV_DIR:-.}/litellm.env
+    command: ["--config", "/app/config.yaml", "--port", "4000"]
+    depends_on:
+      - litellm-db
+      - litellm-ollama
+    ports:
+      - "${LITELLM_PORT:-4000}:4000"
+    volumes:
+      - ../../config/litellm/config.yaml:/app/config.yaml:ro
+    networks: [ops]
+
+networks:
+  ops:
+    ipam:
+      config:
+        - subnet: ${AGENT_NET_SUBNET:-172.31.0.0/24}
+
+volumes:
+  sessions:
+  kiwifs_ollama:
+  litellm_pg:
+  litellm_ollama:

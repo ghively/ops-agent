@@ -1,0 +1,5 @@
+grafana_admin_pw.txt
+node_exporter-*/
+backups/
+.staging/
+*.env

@@ -1,0 +1,50 @@
+# LiteLLM gateway config for ops-agent .
+# No secrets in this file: every key is an os.environ/ reference resolved from the container env (.env).
+#
+# Routes the agent uses (its virtual key is limited to these three):
+#   agent-default  cloud model via OpenRouter (cheap, fast)       -> falls back to agent-strong, then ops-reasoning
+#   agent-strong   stronger cloud model via OpenRouter             -> falls back to agent-default, then ops-reasoning
+#   ops-reasoning  local qwen3:8b on CPU through the bundled ollama (works with no internet)
+# ops-fast / ops-code / ops-vision are optional local routes (not used by the agent).
+# Pull the local models once:  docker exec litellm-ollama ollama pull qwen3:8b   (and qwen2.5:3b, qwen2.5vl:3b if wanted)
+model_list:
+  - model_name: ops-fast
+    litellm_params:
+      model: ollama/qwen2.5:3b
+      api_base: http://ollama:11434
+  - model_name: ops-reasoning
+    litellm_params:
+      model: ollama/qwen3:8b
+      api_base: http://ollama:11434
+      extra_body:
+        think: false
+  - model_name: ops-code
+    litellm_params:
+      model: ollama/qwen3:8b
+      api_base: http://ollama:11434
+      extra_body:
+        think: false
+  - model_name: ops-vision
+    litellm_params:
+      model: ollama/qwen2.5vl:3b
+      api_base: http://ollama:11434
+      supports_vision: true
+  - model_name: agent-default
+    litellm_params:
+      model: openrouter/deepseek/deepseek-v4.1-flash-1017
+      api_key: os.environ/OPENROUTER_API_KEY
+  - model_name: agent-strong
+    litellm_params:
+      model: openrouter/anthropic/claude-haiku-5.5
+      api_key: os.environ/OPENROUTER_API_KEY
+
+general_settings:
+  master_key: os.environ/LITELLM_MASTER_KEY
+  database_url: os.environ/DATABASE_URL     # needed for virtual keys + budgets (/key/generate, /key/info)
+
+litellm_settings:
+  fallbacks:
+    - agent-default: [agent-strong, ops-reasoning]
+    - agent-strong: [agent-default, ops-reasoning]
+  drop_params: true
+  set_verbose: false

@@ -1,0 +1,11 @@
+# /etc/systemd/system/promtail.service (promtail 3.4.2 binary at /usr/local/bin/promtail).
+# The sidecar validates with `/usr/local/bin/promtail -check-syntax`, so the binary must be at that path.
+[Unit]
+Description=Promtail
+After=network-online.target
+Wants=network-online.target
+[Service]
+ExecStart=/usr/local/bin/promtail -config.file=/etc/promtail/config.yml
+Restart=always
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,14 @@
+node_modules/
+.next/
+.turbo/
+dist/
+__pycache__/
+*.log
+.env
+*.env
+!*.env.example
+sessions/
+*.db
+# config/site.example/: placeholder site values for agent/deploy.sh are tracked. Put your own site in
+# config/<site>/ and keep it out of git (or in a private repo).
+!config/site.example/*.env

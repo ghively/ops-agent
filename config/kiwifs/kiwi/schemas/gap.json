@@ -1,0 +1,27 @@
+{
+  "type": "object",
+  "required": [
+    "type",
+    "title",
+    "status",
+    "severity",
+    "host"
+  ],
+  "properties": {
+    "type": {
+      "const": "gap"
+    },
+    "title": {
+      "type": "string"
+    },
+    "status": {
+      "type": "string"
+    },
+    "severity": {
+      "type": "string"
+    },
+    "host": {
+      "type": "string"
+    }
+  }
+}

@@ -1,0 +1,5 @@
+{
+  "name": "open-gaps",
+  "query": "TABLE title, severity, state, next_action FROM \"04-Gaps\" WHERE state != \"closed\" AND title != \"Gap Register\" SORT severity ASC",
+  "layout": "table"
+}

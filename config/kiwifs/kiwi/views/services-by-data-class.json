@@ -1,0 +1,5 @@
+{
+  "name": "services-by-data-class",
+  "query": "TABLE title, data_class, ct, status FROM \"01-Inventory/Services\" SORT data_class ASC",
+  "layout": "cards"
+}

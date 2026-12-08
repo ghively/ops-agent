@@ -1,0 +1,12 @@
+# /etc/systemd/system/node-exporter.service (unit name must be node-exporter: obs-operator restarts/logs it by
+# that name). Example: run as a dedicated user from /usr/local/bin/node_exporter (tested with node_exporter 1.9.1).
+[Unit]
+Description=Node Exporter
+After=network-online.target
+Wants=network-online.target
+[Service]
+User=nodeusr
+ExecStart=/usr/local/bin/node_exporter
+Restart=always
+[Install]
+WantedBy=multi-user.target

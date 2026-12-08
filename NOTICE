@@ -1,0 +1,14 @@
+ops-agent
+Licensed under the MIT License (see LICENSE).
+
+This repository includes code derived from third-party software:
+
+ui/
+  Derived from Open Intelligent UI by CopilotKit (https://github.com/CopilotKit/OpenIntelligentUI),
+  MIT License, Copyright (c) Atai Barkai. The upstream licence text is kept in ui/LICENSE.
+  ui/README.md lists what was added for ops-agent.
+
+ui/apps/app/public/fonts/
+  Font files under the SIL Open Font License 1.1 (see OFL.txt in that directory).
+
+Dependencies installed by pip and pnpm keep their own licences.

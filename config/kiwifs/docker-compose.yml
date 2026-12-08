@@ -1,0 +1,54 @@
+# KiwiFS knowledge base + embedding sidecar .
+# Data layout under KIWI_DATA (default /srv/kiwifs):
+#   joint/            default space (curated KB, a git repo); joint/.kiwi/config.toml = config/kiwifs/config.toml
+#   runs/             runs space (agent drafts from kb_save)
+#   secrets/kiwi.env  keys (mode 600), secrets/gitconfig + secrets/git-credentials for the optional git backup
+# Usage: docker compose --env-file .env up -d ; with the events sidecar: docker compose --profile events up -d
+name: kiwifs
+services:
+  ollama:
+    image: ollama/ollama@sha256:a61a8fd395dbb931cc8cb1b5da7a2510746575c87113fdc45b647ee59ef7f808
+    container_name: kiwifs-ollama
+    restart: unless-stopped
+    environment:
+      OLLAMA_HOST: 0.0.0.0:11434
+      OLLAMA_NUM_PARALLEL: "4"
+      OLLAMA_KEEP_ALIVE: "24h"
+    volumes:
+      - ollama_data:/root/.ollama
+
+  events:    # optional: records KiwiFS webhooks + SSE events as JSONL in runs/ (uses the admin key)
+    profiles: ["events"]
+    image: python:3.12-alpine
+    container_name: kiwifs-events
+    restart: unless-stopped
+    env_file:
+      - ${KIWI_DATA:-/srv/kiwifs}/secrets/kiwi.env
+    volumes:
+      - ${KIWI_DATA:-/srv/kiwifs}/runs:/runs
+      - ./events/kiwi-events.py:/app/events.py:ro
+    command: ["python", "/app/events.py"]
+
+  kiwifs:
+    image: ameliaanhlam/kiwifs@sha256:54641b6e5d31d74b58b2a5f974fd4ce2bf824814d0a0bfd94b1b75c9e21b119a
+    container_name: kiwifs
+    user: "0:0"
+    restart: unless-stopped
+    command: ["serve", "--root", "/data", "--port", "3333", "--s3", "--s3-port", "3334", "--webdav", "--webdav-port", "3335"]
+    env_file:
+      - ${KIWI_DATA:-/srv/kiwifs}/secrets/kiwi.env
+    environment:
+      GIT_CONFIG_GLOBAL: /root/.gitconfig
+    depends_on:
+      - ollama
+    ports:
+      - "${KIWI_PORT:-3333}:3333"
+      # S3 (3334) and WebDAV (3335) are enabled in the command above; publish them only if you use them.
+    volumes:
+      - ${KIWI_DATA:-/srv/kiwifs}/joint:/data
+      - ${KIWI_DATA:-/srv/kiwifs}/runs:/data-runs
+      - ${KIWI_DATA:-/srv/kiwifs}/secrets/gitconfig:/root/.gitconfig:ro
+      - ${KIWI_DATA:-/srv/kiwifs}/secrets/git-credentials:/root/.git-credentials:ro
+
+volumes:
+  ollama_data:

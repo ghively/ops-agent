@@ -1,0 +1,13 @@
+[Unit]
+Description=Egress allowlists for the agent and UI containers (DOCKER-USER; values in /etc/default/ops-agent-egress)
+After=docker.service
+Requires=docker.service
+PartOf=docker.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/local/sbin/ops-agent-egress.sh
+
+[Install]
+WantedBy=multi-user.target docker.service

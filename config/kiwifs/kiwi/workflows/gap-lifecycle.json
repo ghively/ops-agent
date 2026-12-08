@@ -1,0 +1,1 @@
+{"name":"gap-lifecycle","states":[{"name":"open","color":"#ef4444"},{"name":"in_progress","color":"#f59e0b"},{"name":"verified","color":"#22c55e"},{"name":"closed","color":"#6b7280","terminal":true}],"transitions":[{"from":"open","to":"in_progress"},{"from":"in_progress","to":"verified"},{"from":"verified","to":"closed"},{"from":"in_progress","to":"open"}]}

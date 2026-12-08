@@ -1,0 +1,56 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  agent:
+    name: Agent (offline tests)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"  # same as agent/Dockerfile
+          cache: pip
+          cache-dependency-path: agent/requirements.txt
+      - name: Install
+        run: pip install -r agent/requirements.txt pytest httpx ruff
+      - name: Lint (pyflakes, syntax, bugbear)
+        run: ruff check --select F,E9,B .
+      - name: Offline tests (fake model, no backends)
+        run: pytest -q
+      - name: Tool catalog is current
+        run: |
+          python3 deploy/gen_tools_doc.py
+          git diff --exit-code docs/TOOLS.md
+
+  ui:
+    name: UI (lint, types, unit tests)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: ui
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4  # version from ui/package.json packageManager
+        with:
+          package_json_file: ui/package.json
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"  # same as ui/Dockerfile
+          cache: pnpm
+          cache-dependency-path: ui/pnpm-lock.yaml
+      - name: Install
+        run: pnpm install --frozen-lockfile
+      - name: ESLint
+        run: pnpm --filter @repo/app exec eslint .
+      - name: TypeScript
+        run: pnpm --filter @repo/app exec tsc --noEmit
+      - name: Vitest
+        run: pnpm --filter @repo/app exec vitest run

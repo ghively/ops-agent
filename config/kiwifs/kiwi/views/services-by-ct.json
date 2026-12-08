@@ -1,0 +1,27 @@
+{
+  "name": "services-by-ct",
+  "query": "TABLE title, ct, role, status, ports FROM \"01-Inventory/Services\" SORT ct ASC",
+  "layout": "table",
+  "columns": [
+    {
+      "property": "title",
+      "label": "Service"
+    },
+    {
+      "property": "ct",
+      "label": "CT"
+    },
+    {
+      "property": "role",
+      "label": "Role"
+    },
+    {
+      "property": "status",
+      "label": "Status"
+    },
+    {
+      "property": "ports",
+      "label": "Ports"
+    }
+  ]
+}

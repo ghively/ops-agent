@@ -1,0 +1,110 @@
+# KiwiFS server config for ops-agent: goes to <knowledge root>/.kiwi/config.toml (e.g. /srv/kiwifs/joint/.kiwi/config.toml).
+# Secrets are ${VAR} references resolved from kiwi.env (see kiwi.env.example).
+# IMPORTANT: add keys by editing this file with the kiwifs container STOPPED, then start it.
+# Never run `kiwifs token create` on a populated install (it rewrites auth config). Mode 600, owned by root.
+
+[search]
+engine = "sqlite"
+
+# Semantic search: the agent's kb_search calls /api/kiwi/search/semantic first. Needs the ollama sidecar with
+# nomic-embed-text pulled (docker exec kiwifs-ollama ollama pull nomic-embed-text). worker_count=1 was the stable
+# setting on a CPU-only host; raise it only with a faster embedder.
+[search.vector]
+enabled = true
+worker_count = 1
+
+[search.vector.embedder]
+provider = "ollama"
+base_url = "http://ollama:11434"
+model = "nomic-embed-text"
+timeout = "180s"
+
+[search.vector.store]
+provider = "sqlite"
+
+[lint]
+auto_format = false
+
+[audit]
+enabled = true
+
+[ui]
+typed_fences = true
+
+# Frontmatter schemas in .kiwi/schemas/*.json (copy config/kiwifs/kiwi/schemas). Pages whose `type` matches a schema
+# must validate or the write is rejected. kb_save writes type lesson/runbook/note (no schema = accepted).
+[schema]
+enforce = true
+enforce_level = "reject"
+discriminator = "type"
+
+# Extra space for agent-written drafts (kb_save). Mounted at /data-runs in the container.
+[[spaces]]
+name = "runs"
+root = "/data-runs"
+
+[auth]
+type = "perspace"
+
+# Admin key: operators only (backups, coverage checks, the optional events sidecar). Never give it to the agent.
+[[auth.api_keys]]
+key = "${OA_KIWI_ADMIN}"
+actor = "kiwi-admin"
+scope = "admin"
+
+# Optional per-person write keys for curating the default space (one per person).
+[[auth.api_keys]]
+key = "${OA_KIWI_ALICE_JOINT}"
+actor = "alice-agent"
+scope = "write"
+space = "default"
+
+[[auth.api_keys]]
+key = "${OA_KIWI_BOB_JOINT}"
+actor = "bob-agent"
+scope = "write"
+space = "default"
+
+# Optional write key for scripted run logs in the runs space.
+[[auth.api_keys]]
+key = "${OA_KIWI_RUNS}"
+actor = "kiwi-runs"
+scope = "write"
+space = "runs"
+
+# REQUIRED: the agent's read-only key for the curated default space -> agent env KIWI_KEY.
+[[auth.api_keys]]
+key = "${OA_KIWI_AGENT}"
+actor = "ops-agent"
+scope = "read"
+space = "default"
+
+# REQUIRED for kb_save: write only to the runs space -> agent env KIWI_RUNS_KEY. Answers 401 on the default space.
+[[auth.api_keys]]
+key = "${OA_KIWI_AGENT_RUNS}"
+actor = "ops-agent-runs"
+scope = "write"
+space = "runs"
+
+# Optional: KiwiFS change events to the events sidecar (events/kiwi-events.py, compose profile "events").
+[webhooks]
+enabled = true
+max_workers = 2
+max_retries = 5
+
+[[webhook_entries]]
+url = "http://events:8085/kiwi"
+events = ["write", "delete", "bulk", "transition"]
+path_glob = "**"
+secret = "${KIWI_WEBHOOK_SECRET}"
+
+# Optional: push the knowledge git repo to a remote every 5 minutes (any git server).
+# Credentials come from the mounted /root/.git-credentials, not from this URL. Remove the section to disable.
+[backup]
+remote = "http://git.example.lan:3000/OWNER/kiwifs.git"
+interval = "5m"
+branch = "main"
+rebase_before_push = true
+
+[workflow]
+enforce_transitions = true

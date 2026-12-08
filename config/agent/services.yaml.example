@@ -1,0 +1,41 @@
+# Service map (copy to <AGENT_ENV_DIR>/services.yaml; agent/docker-compose.yml mounts it at /config/services.yaml and
+# sets SERVICE_MAP_FILE). Drives the Services panel, the /status slash command, firing-alert-to-node matching and,
+# when SERVICES_JSON is empty, the service_status tool.
+# Inline alternative: SERVICE_MAP_JSON='{"agent_node": "agent", "nodes": [...], "edges": [...]}' (same structure).
+agent_node: agent            # id of the node that is this agent (AGENT_NODE_ID overrides)
+nodes:
+  - id: agent                # any string or number, unique
+    label: agent             # optional: shown before the name ("vm-3", "host-a"); default = id
+    name: ops-agent
+    role: agent + UI
+    ip: 10.0.0.25            # optional: matches firing alerts by instance; agent node falls back to AGENT_LAN_IP
+    pos: [170, 150]          # optional: position in the 340x300 map; nodes without pos go on a ring
+  - id: obs
+    name: mon-host
+    role: Prometheus · Loki · Grafana · Alertmanager
+    ip: 10.0.0.10
+    probes:                  # name: health URL probed from the agent container (HTTP 2xx/3xx = up)
+      prometheus: http://10.0.0.10:9090/-/ready
+      grafana: http://10.0.0.10:3000/api/health
+      loki: http://10.0.0.10:3100/ready
+      alertmanager: http://10.0.0.10:9093/-/ready
+    node: 10.0.0.10:9100     # optional: node-exporter instance for the Grafana node dashboard link
+    logs: mon-host            # optional: Loki `host` label (named in the "Ask about it" prompt)
+    obs: mon                 # optional: attach obs-operator /status (mon = OBS_OPERATOR_URL, wazuh = WAZUH_OPERATOR_URL)
+  - id: kb
+    name: kiwifs
+    role: KiwiFS knowledge base
+    ip: 10.0.0.20
+    probes:
+      kiwifs: http://10.0.0.20:3333/readyz
+  - id: llm
+    name: litellm
+    role: LiteLLM gateway
+    ip: 10.0.0.23
+    probes:
+      litellm: http://10.0.0.23:4000/health/liveliness
+edges:                       # [from, to, label]
+  - [agent, kb, knowledge]
+  - [agent, llm, model calls]
+  - [agent, obs, metrics · logs · alerts]
+  - [obs, agent, alert webhook]

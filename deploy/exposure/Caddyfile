@@ -1,0 +1,25 @@
+# Caddy alternative to `tailscale serve` (LAN or public reverse proxy). The agent trusts identity ONLY from:
+#   1. Authorization: Bearer <token>  (AGENT_USERS)
+#   2. Tailscale-User-Login           (set by tailscale serve; Caddy must NOT pass a client-supplied one through)
+#   3. LAN_AUTO_NETS                  (real client IP, X-Forwarded-For honoured only from TRUSTED_PROXIES)
+# So: strip any incoming Tailscale-User-Login, and put Caddy's address (as the UI container sees it) into
+# TRUSTED_PROXIES. For SSO, put an auth proxy in front (e.g. forward_auth to Authelia/oauth2-proxy) and map its
+# user header to Tailscale-User-Login here. Without that, remote users are "guest" (read-only, cannot approve).
+ops.example.lan {
+	encode zstd gzip
+	request_header -Tailscale-User-Login
+	# forward_auth authelia:9091 {
+	#	uri /api/verify?rd=https://auth.example.lan
+	#	copy_headers Remote-User
+	# }
+	# request_header Tailscale-User-Login {http.request.header.Remote-User}
+	reverse_proxy 10.0.0.25:8090
+}
+
+# Classic chat page / API (optional). Do not expose /alerts/webhook publicly; Alertmanager reaches it on the LAN.
+agent.ops.example.lan {
+	request_header -Tailscale-User-Login
+	@webhook path /alerts/webhook
+	respond @webhook 404
+	reverse_proxy 10.0.0.25:8080
+}

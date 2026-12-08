@@ -1,0 +1,83 @@
+# Production compose for one agent host, used by agent/deploy.sh (copied with the agent sources to
+# $DEPLOY_DIR/app). Every site value comes from the .env file next to it (deploy.sh installs <site>/compose.env
+# there; example: config/site.example/compose.env). Generic single-host alternative: deploy/compose/.
+services:
+  agent:
+    build: .
+    image: ${AGENT_IMAGE:-ops-agent:local}
+    container_name: ${AGENT_CONTAINER:-ops-agent}
+    restart: unless-stopped
+    # agent.env: KB read key + LiteLLM virtual key + users + identity + presentation; ops.env: observability
+    # endpoints/tokens, ALERT_WEBHOOK_TOKEN, KIWI_RUNS_KEY (both mode 600).
+    env_file:
+      - ${AGENT_ENV_DIR:?set AGENT_ENV_DIR in .env}/agent.env
+      - ${AGENT_ENV_DIR:?set AGENT_ENV_DIR in .env}/ops.env
+    environment:
+      # 1 only for an approval-card test run (registers the harmless approval_selftest tool); 0 in production.
+      OA_APPROVAL_SELFTEST: "${OA_APPROVAL_SELFTEST:-0}"
+      CHART_FENCE: chart                       # prom_query charts as ```chart fences (the UI's chart card)
+      STATUS_DIR: /status                      # optional status snapshots for the scheduled checks (checks.py)
+      SERVICE_MAP_FILE: /config/services.yaml  # service map panel + /status (config/agent/services.yaml.example)
+      PYTHONDONTWRITEBYTECODE: "1"
+    ports:
+      - "${AGENT_PORT:-8080}:8080"
+    volumes:
+      - sessions:/data/sessions
+      - ${AGENT_ENV_DIR:?set AGENT_ENV_DIR in .env}/status:/status:ro
+      - ${AGENT_ENV_DIR:?set AGENT_ENV_DIR in .env}/services.yaml:/config/services.yaml:ro
+    # Lockdown: no capabilities, no privilege gain, read-only root, tmpfs for scratch, bounded memory/pids.
+    user: "1000:1000"
+    read_only: true
+    tmpfs:
+      - /tmp:size=64m,mode=1777
+      - /home/agent:size=16m,uid=1000,gid=1000,mode=0700
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 1g
+    pids_limit: 256
+    healthcheck:
+      test: ["CMD", "python3", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/health', timeout=4)"]
+      interval: 30s
+      timeout: 6s
+      retries: 3
+    networks:
+      agentnet:
+        # Fixed address: the host's egress allowlist (egress/ops-agent-egress.sh, DOCKER-USER) matches on it.
+        ipv4_address: ${AGENT_IP:?set AGENT_IP in .env}
+  ui:
+    # Next.js + CopilotKit front end (source in ../ui). deploy.sh builds the image on the workstation and loads it.
+    build:
+      context: ../ui
+      args:
+        NEXT_PUBLIC_KIWI_URL: ${NEXT_PUBLIC_KIWI_URL:-}
+    image: ${UI_IMAGE:-ops-agent-ui:local}
+    container_name: ${UI_CONTAINER:-ops-agent-ui}
+    restart: unless-stopped
+    environment:
+      OA_AGENT_URL: http://agent:8080
+      # Peers allowed to bring Tailscale identity into the UI (the `tailscale serve` host). Empty = none.
+      TAILSCALE_SERVE_HOSTS: ${TAILSCALE_SERVE_HOSTS:-}
+    ports:
+      - "${UI_PORT:-8090}:3000"
+    depends_on:
+      - agent
+    user: "1001:1001"
+    read_only: true
+    tmpfs:
+      - /tmp:size=64m,mode=1777
+      - /app/apps/app/.next/cache:size=128m,uid=1001,gid=1001,mode=0755
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 768m
+    pids_limit: 256
+    networks:
+      agentnet:
+        # Must be in the agent's TRUSTED_PROXIES and TS_HEADER_PEERS.
+        ipv4_address: ${UI_IP:?set UI_IP in .env}
+networks:
+  agentnet:
+    ipam:
+      config:
+        - subnet: ${AGENT_NET_SUBNET:?set AGENT_NET_SUBNET in .env}
+volumes:
+  sessions:

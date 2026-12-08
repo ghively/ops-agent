@@ -1,0 +1,19 @@
+{
+  "name": "ops-ui",
+  "private": true,
+  "scripts": {
+    "dev:app": "turbo run dev --filter='@repo/app'",
+    "build": "turbo run build",
+    "lint": "turbo run lint",
+    "test": "turbo run test"
+  },
+  "devDependencies": {
+    "turbo": "^2.5.4"
+  },
+  "packageManager": "pnpm@9.0.0",
+  "pnpm": {
+    "overrides": {
+      "esbuild": "^0.27.3"
+    }
+  }
+}
