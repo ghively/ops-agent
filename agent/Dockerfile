@@ -1,4 +1,4 @@
-FROM python:3.12-slim
+FROM python:3.13-slim
 RUN useradd -u 1000 -m agent && mkdir -p /data/sessions && chown agent /data/sessions
 WORKDIR /app
 COPY requirements.txt .
