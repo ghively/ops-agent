@@ -178,19 +178,36 @@ def alerts():
             "checked": datetime.now(timezone.utc).isoformat()[:19] + "Z"}
 
 
+# The alert panel's Silence button. It does not go through the approval card: the click is itself a signed-in
+# person's decision about one alert they are looking at, not a model's proposal. It is kept narrow instead:
+# exact-match matchers only (operator characters in a value are refused, never read as =~ / != / !~), at most
+# PANEL_SILENCE_MAX_MINUTES long, guests refused (app.signed_in), cross-site requests refused (app.py and the UI
+# proxy), and every silence is written to the audit log.
+PANEL_SILENCE_MAX_MINUTES = 240
+_MATCHER_VALUE = re.compile(r'^[^=~!,"\\\s][^=~!,"\\\x00-\x1f]*$')
+
+
 def silence(user, alertmanager, matchers, minutes=60, comment=""):
     if alertmanager not in ("grafana", "prometheus"):
         raise ValueError("alertmanager must be grafana or prometheus")
-    clean = {k: v for k, v in (matchers or {}).items()
-             if k in ("alertname", "instance", "job") and isinstance(v, str) and v and "," not in v}
+    clean = {}
+    for k, v in (matchers or {}).items():
+        if k not in ("alertname", "instance", "job"):
+            raise ValueError(f"unsupported matcher {k!r}; use alertname, instance or job")
+        if not isinstance(v, str) or not _MATCHER_VALUE.match(v) or len(v) > 200:
+            raise ValueError(f"matcher {k} must be a plain value (no = ~ ! , quotes or backslashes)")
+        clean[k] = v
     if "alertname" not in clean:
         raise ValueError("an alertname matcher is required")
-    minutes = min(max(int(minutes or 60), 5), 10080)
+    minutes = min(max(int(minutes or 60), 5), PANEL_SILENCE_MAX_MINUTES)
+    ms = [{"name": k, "value": v, "isRegex": False, "isEqual": True} for k, v in clean.items()]
     spec = ",".join(f"{k}={v}" for k, v in clean.items())
-    text = o.grafana_silence_create(matchers=spec, minutes=minutes, alertmanager=alertmanager,
-                                    comment=comment or f"silenced from the {ASSISTANT_NAME} UI by {user}")
+    try:
+        text = o.post_silence(ms, minutes, comment or f"silenced from the {ASSISTANT_NAME} UI by {user}", alertmanager)
+    except Exception as e:  # noqa: BLE001
+        text = f"error: {type(e).__name__}: {str(e)[:300]}"
     audit_add(user, "", "grafana_silence_create", {"matchers": spec, "minutes": minutes, "alertmanager": alertmanager},
-              "no approval needed", result=text)
+              "panel button (exact match, no approval card)", result=text)
     return text
 
 

@@ -25,7 +25,7 @@ EXPECTED_GATED = {
 }
 
 MUTATING_METHODS = {"POST", "PUT", "DELETE", "PATCH"}
-MUTATING_HELPERS = {"_oper_put", "_oper_post_json"}
+MUTATING_HELPERS = {"_oper_put", "_oper_post_json", "post_silence"}
 
 
 def _mutating_tools_in_source() -> set[str]:

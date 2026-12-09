@@ -7,7 +7,8 @@
 - Observability operator (ops_tools.py, see OPS.md): Prometheus, Loki, Grafana, Alertmanager, Wazuh and the
   obs-operator sidecars; MLWiki (MLWIKI_URL, optional) for ML/model questions. The DESTRUCTIVE tools (see
   ops_tools.py) exist only on the AG-UI endpoint for signed-in users, where each one pauses for the user's
-  Approve/Decline card (native Strands interrupt). Guests and the REST /chat endpoint get read-only tools only.
+  Approve/Decline card (native Strands interrupt). The REST /chat endpoint gets read-only tools only; guests get
+  only the knowledge-base tools and service_status (GUEST_TOOLS).
 - Per-user conversation memory via Strands FileSessionManager. Identity: token, else Tailscale login, else guest.
 - Model-free panel APIs (panels.py): alert inbox, approvals & audit log, service map, spend, live charts,
   slash commands, Alertmanager webhook receiver.
@@ -164,6 +165,20 @@ model = TrackingOpenAIModel(client_args={"api_key": GATEWAY_KEY, "base_url": GAT
                                     **json.loads(os.environ.get("AGENT_MODEL_PARAMS_JSON") or "{}")})
 locks: dict[str, threading.Lock] = {}
 app = FastAPI(title=f"{NAME} agent")
+
+
+@app.middleware("http")
+async def json_only_writes(request: Request, call_next):
+    """Every POST must say Content-Type: application/json. A web page on another site can send a "simple" cross-site
+    POST (text/plain, form data or no Content-Type) without asking first; a JSON one needs a CORS preflight, which
+    this app never grants. So a page a signed-in person happens to visit cannot drive the API with their identity
+    (LAN auto sign-in, for example)."""
+    if request.method not in ("GET", "HEAD", "OPTIONS"):
+        ctype = (request.headers.get("content-type") or "").split(";")[0].strip().lower()
+        if ctype != "application/json":
+            from fastapi.responses import JSONResponse
+            return JSONResponse({"detail": "Content-Type must be application/json"}, status_code=415)
+    return await call_next(request)
 panels.init_db()
 checks.init_db()
 
@@ -173,18 +188,22 @@ async def start_checks():
     # Scheduled read-only checks into the alert inbox (checks.py): no model calls.
     app.state.checks_task = asyncio.create_task(checks.scheduler())
 
-# Read-only tools for the REST /chat endpoint (it has no approval UI) and for guests: no DESTRUCTIVE tool.
+# Read-only tools for signed-in users on the REST /chat endpoint (it has no approval UI): no DESTRUCTIVE tool.
 READ_ONLY_OPS = [t for t in OPS_TOOLS if t.tool_name not in DESTRUCTIVE]
 MLWIKI_TOOLS = get_mlwiki_tools()
 CHAT_TOOLS = [kb_search, kb_read, service_status, *READ_ONLY_OPS, *MLWIKI_TOOLS]
+# Guests (anyone not signed in) get only the knowledge bases and the up/down check the home page already shows to
+# everyone: no logs, metrics, Wazuh alerts, configs or user lists, which can hold secrets and internal details.
+GUEST_TOOLS = [kb_search, kb_read, service_status, *MLWIKI_TOOLS]
 
 def _csv(name: str) -> list[str]:
     return [x.strip() for x in os.environ.get(name, "").split(",") if x.strip()]
 
 
 # Identity (no login screen). All of it is site configuration; every default is "off" (guest), never a site value.
-# TAILSCALE_USER_MAP: Tailscale login local part -> user name ("alice-gh=alice,bob=bob"); unmapped logins are used
-# as-is (sanitised). See config/agent/agent.env.example.
+# TAILSCALE_USER_MAP: full Tailscale login -> user name ("alice@example.com=alice,bob@example.org=bob"). The whole
+# login is matched, so alice@x and alice@y are different people. Unmapped logins are guests. See
+# config/agent/agent.env.example.
 TS_USERS = {k.strip().lower(): v.strip() for k, _, v in (p.partition("=") for p in _csv("TAILSCALE_USER_MAP")) if k and v}
 # LAN auto sign-in: a request with no token and no honoured Tailscale header whose real client address is in
 # LAN_AUTO_NETS is LAN_AUTO_USER. Real client = walk X-Forwarded-For from the right, but only across hops that are
@@ -222,7 +241,8 @@ def client_ip(request: Request):
 
 def user_of(request: Request) -> str:
     """No login. Identity: 1) a valid bearer token (AGENT_USERS), 2) the Tailscale-User-Login header that
-    `tailscale serve` adds, mapped through TAILSCALE_USER_MAP, only from a TS_HEADER_PEERS peer, 3) LAN_AUTO_USER
+    `tailscale serve` adds, mapped through TAILSCALE_USER_MAP (unmapped = guest), only from a TS_HEADER_PEERS peer,
+    3) LAN_AUTO_USER
     for a client address in LAN_AUTO_NETS, 4) 'guest' (incl. tailnet clients without a Tailscale header)."""
     tok = (request.headers.get("authorization") or "").removeprefix("Bearer ").strip()
     if tok:
@@ -230,9 +250,9 @@ def user_of(request: Request) -> str:
             if hmac.compare_digest(tok.encode(), known.encode()):
                 return name
     peer = _ip(request.client.host if request.client else "")
-    login = (request.headers.get("tailscale-user-login") or "").split("@")[0].lower()
+    login = (request.headers.get("tailscale-user-login") or "").strip().lower()
     if login and peer is not None and str(peer) in TS_HEADER_PEERS:
-        return TS_USERS.get(login, re.sub(r"[^a-z0-9_-]", "", login) or "guest")
+        return TS_USERS.get(login, "guest")  # only mapped logins are users
     ip = client_ip(request)
     if ip is None or any(ip in n for n in TAILNET_NETS):
         return "guest"
@@ -291,16 +311,21 @@ def _safe_id(text: str) -> str:
 
 
 def _resume_entries(input_data, user: str):
-    """forwardedProps.command.resume (CopilotKit useInterrupt) -> RunAgentInput.resume (AG-UI 1.0)."""
+    """The only way an interrupt is answered. Reads either forwardedProps.command.resume (CopilotKit useInterrupt) or
+    a native AG-UI RunAgentInput.resume, checks each interrupt against the pending table (same user, same thread),
+    writes the decision to the audit log, and returns the ResumeEntry list that replaces whatever the client sent.
+    A resume entry that is not audited here is dropped, so no approval can reach a tool without an audit row."""
     command = (input_data.forwarded_props or {}).get("command") if isinstance(input_data.forwarded_props, dict) else None
-    if not isinstance(command, dict) or "resume" not in command:
-        return None, []
-    answer = command.get("resume")
-    approved = isinstance(answer, dict) and answer.get("approved") is True
-    event = command.get("interruptEvent") or {}
-    ids = [i.get("id") for i in (event.get("interrupts") or []) if isinstance(i, dict) and i.get("id")]
+    if isinstance(command, dict) and "resume" in command:
+        answer = command.get("resume")
+        approved = isinstance(answer, dict) and answer.get("approved") is True
+        event = command.get("interruptEvent") or {}
+        answers = [(i.get("id"), approved) for i in (event.get("interrupts") or []) if isinstance(i, dict) and i.get("id")]
+    else:
+        answers = [(e.interrupt_id, e.status == "resolved" and isinstance(e.payload, dict)
+                    and e.payload.get("approved") is True) for e in (input_data.resume or [])]
     entries, watch = [], []
-    for interrupt_id in ids:
+    for interrupt_id, approved in answers:
         pending = panels.take_pending(interrupt_id)
         if not pending or pending["user"] != user or pending["thread"] != input_data.thread_id:
             continue  # unknown, stale or someone else's interrupt: never answered from here
@@ -314,10 +339,10 @@ def _resume_entries(input_data, user: str):
 
 
 def tools_for(user: str):
-    """(tools, tool_behaviors) for a user's AG-UI agent. Guests get read-only tools and nothing to approve: an
+    """(tools, tool_behaviors) for a user's AG-UI agent. Guests get GUEST_TOOLS and nothing to approve: an
     approval card they cannot answer would be useless, and a prompt-injected tool call must have no tool to reach."""
     if user == "guest":
-        return [kb_search, kb_read, service_status, *READ_ONLY_OPS, *MLWIKI_TOOLS], {}
+        return list(GUEST_TOOLS), {}
     tools = [kb_search, kb_read, service_status, make_kb_save(user), *OPS_TOOLS, *MLWIKI_TOOLS] + (
         [approval_selftest] if SELFTEST else [])
     behaviors = approval_tool_behaviors(
@@ -346,8 +371,8 @@ class PerUserAgents:
     def run(self, input_data, **kwargs):
         user = _ui_user.get()  # read in the request context, before the stream task starts
         entries, watch = _resume_entries(input_data, user)
-        if entries is not None:
-            input_data = input_data.model_copy(update={"resume": entries or None})
+        # Always replace the client's resume: only entries that _resume_entries checked and audited reach the agent.
+        input_data = input_data.model_copy(update={"resume": entries or None})
         return self._stream(user, input_data, set(watch), kwargs)
 
     async def _stream(self, user, input_data, watch, kwargs):
@@ -477,6 +502,10 @@ async def alerts_webhook(request: Request):
 
 
 # ---- REST chat (classic page, e2e test): read-only tools only -----------------------------------
+def chat_tools_for(user: str):
+    return list(GUEST_TOOLS) if user == "guest" else CHAT_TOOLS
+
+
 @app.get("/history")
 def history(request: Request):
     user = user_of(request)
@@ -501,7 +530,7 @@ def chat(body: Ask, request: Request):
     # Each guest request gets a throwaway in-memory conversation instead.
     with locks.setdefault(user, threading.Lock()) if user != "guest" else contextlib.nullcontext():
         session = (FileSessionManager(session_id=user, storage_dir=SESSIONS) if user != "guest" else None)
-        agent = Agent(model=model, system_prompt=SYSTEM, tools=CHAT_TOOLS, session_manager=session,
+        agent = Agent(model=model, system_prompt=SYSTEM, tools=chat_tools_for(user), session_manager=session,
                       callback_handler=None)
         t = time.time()
         result = agent(body.message)

@@ -591,10 +591,16 @@ def grafana_silence_create(matchers: str, minutes: int, comment: str, alertmanag
             raise OpsError(f"bad matcher {part!r}; use name=value")
         op = m.group(2)
         ms.append({"name": m.group(1), "value": m.group(3).strip().strip('"'), "isRegex": "~" in op, "isEqual": not op.startswith("!")})
+    return post_silence(ms, min(max(minutes, 1), 10080), comment, alertmanager)
+
+
+def post_silence(ms, minutes, comment, alertmanager):
+    """Create a silence from already-built Alertmanager matchers. Shared by grafana_silence_create (approved by a
+    person on the card) and the alert panel's Silence button (panels.silence, exact matches only)."""
     if not ms:
         raise OpsError("at least one matcher is required")
     now = datetime.now(timezone.utc)
-    end = datetime.fromtimestamp(now.timestamp() + min(max(minutes, 1), 10080) * 60, timezone.utc)
+    end = datetime.fromtimestamp(now.timestamp() + minutes * 60, timezone.utc)
     r = _am_base(alertmanager)("POST", "/silences", {"matchers": ms, "startsAt": now.isoformat(), "endsAt": end.isoformat(),
                                                      "createdBy": "ops-agent", "comment": comment})
     return f"created silence id={r.get('silenceID') or r.get('id')} until {end.isoformat()[:16]}Z in {alertmanager} alertmanager"
