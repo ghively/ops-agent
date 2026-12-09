@@ -38,7 +38,7 @@ jobs:
         working-directory: ui
     steps:
       - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v4  # version from ui/package.json packageManager
+      - uses: pnpm/action-setup@v6  # version from ui/package.json packageManager
         with:
           package_json_file: ui/package.json
       - uses: actions/setup-node@v4
