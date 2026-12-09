@@ -57,7 +57,7 @@ function ChecksSection({ items, onRan }: { items: CheckItem[]; onRan: () => void
       <ul className="oa-checks" data-testid="oa-checks">
         {items.map((c) => (
           <li key={c.id} className={`oa-check oa-check--${c.state.toLowerCase()}`} data-testid="oa-check">
-            <span className={`media-tone media-tone--${CHECK_TONE[c.state]}`}>{c.state}</span>
+            <span className={`ui-tone ui-tone--${CHECK_TONE[c.state]}`}>{c.state}</span>
             <div className="oa-check__body">
               <p className="oa-check__title">{c.title}</p>
               <p className="oa-check__reason">{c.reason}</p>
@@ -108,7 +108,7 @@ function AlertRow({ item, onSilenced }: { item: AlertItem; onSilenced: () => voi
   const tone = item.source === "wazuh" ? (item.severity === "notice" ? "done" : "warn") : item.severity === "critical" ? "bad" : "warn";
   return (
     <li className="oa-alert" data-testid="oa-alert">
-      <span className={`media-dot media-dot--${tone}`} aria-hidden="true" />
+      <span className={`ui-dot ui-dot--${tone}`} aria-hidden="true" />
       <div className="oa-alert__body">
         <p className="oa-alert__name">{item.name}{item.count && item.count > 1 ? <span className="oa-alert__count"> ×{item.count}</span> : null}</p>
         <p className="oa-alert__meta">{SOURCE_LABEL[item.source]}{item.where ? ` · ${item.where}` : ""}{item.since ? ` · ${item.since}` : ""}</p>
@@ -169,7 +169,7 @@ function AuditTab() {
         return (
           <li key={e.id}>
             <div className="oa-audit__head">
-              <span className={`media-tone media-tone--${tone}`}>{e.decision}</span>
+              <span className={`ui-tone ui-tone--${tone}`}>{e.decision}</span>
               <code>{e.tool}</code>
             </div>
             <p className="oa-audit__meta">{e.user} · {new Date(e.ts * 1000).toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" })}</p>

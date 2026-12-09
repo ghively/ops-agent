@@ -65,7 +65,7 @@ export function ServiceMap() {
             <g key={key} className={`oa-map__node ${selected === key ? "oa-map__node--on" : ""}`} transform={`translate(${x} ${y})`}
               role="button" tabIndex={0} aria-label={`${n.label} ${n.name}: ${n.state}`} data-self={n.self ? "true" : undefined}
               onClick={() => setSelected(key)} onKeyDown={(e) => (e.key === "Enter" || e.key === " ") && setSelected(key)}>
-              <circle r={n.self ? 22 : 17} fill="var(--media-surface-2)" stroke={COLOR[n.state]} strokeWidth={3} />
+              <circle r={n.self ? 22 : 17} fill="var(--ui-surface-2)" stroke={COLOR[n.state]} strokeWidth={3} />
               <text y={4} textAnchor="middle" className="oa-map__id">{String(n.id).slice(0, 4)}</text>
               <text y={n.self ? 36 : 31} textAnchor="middle" className="oa-map__label">{n.name}</text>
             </g>
@@ -82,9 +82,9 @@ export function ServiceMap() {
           <p className="oa-map__role">{current.role}</p>
           <ul>
             {current.checks.map((c) => (
-              <li key={c.name}><span className={`media-dot media-dot--${c.ok ? "done" : "bad"}`} aria-hidden="true" /> {c.name}: {c.detail}</li>
+              <li key={c.name}><span className={`ui-dot ui-dot--${c.ok ? "done" : "bad"}`} aria-hidden="true" /> {c.name}: {c.detail}</li>
             ))}
-            {current.alerts.map((a) => <li key={a}><span className="media-dot media-dot--warn" aria-hidden="true" /> firing: {a}</li>)}
+            {current.alerts.map((a) => <li key={a}><span className="ui-dot ui-dot--warn" aria-hidden="true" /> firing: {a}</li>)}
           </ul>
           <div className="oa-alert__actions">
             <button type="button" onClick={() => send?.(current.prompt)} disabled={!send}>Ask about it</button>

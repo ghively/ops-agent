@@ -49,7 +49,7 @@ export function KbPageCard({ name, status, parameters, result }: ToolCardProps) 
   const page = summarizePage(path, result);
   const folder = path.includes("/") ? path.slice(0, path.lastIndexOf("/")) : "";
   return (
-    <section className="media-card oa-kb" aria-label={`Source: ${page.title}`} data-testid="oa-kb-page">
+    <section className="ui-card oa-kb" aria-label={`Source: ${page.title}`} data-testid="oa-kb-page">
       <header className="oa-kb__head">
         <span className="oa-kb__icon" aria-hidden="true"><Icon name="book" size={15} /></span>
         <div>

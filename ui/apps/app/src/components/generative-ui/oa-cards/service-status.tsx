@@ -29,23 +29,23 @@ const LABEL = { up: "Up", warn: "Degraded", down: "Down", unknown: "Unknown" } a
 export function ServiceTiles({ rows, title = "Services" }: { rows: ServiceRow[]; title?: string }) {
   const down = rows.filter((row) => row.state !== "up").length;
   return (
-    <section className="media-card oa-status" aria-label={title} data-testid="oa-status">
-      <header className="media-card__head">
+    <section className="ui-card oa-status" aria-label={title} data-testid="oa-status">
+      <header className="ui-card__head">
         <h3>{title}</h3>
         <p>{rows.length === 0 ? "" : down === 0 ? `All ${rows.length} up` : `${down} of ${rows.length} need a look`}</p>
       </header>
       {rows.length === 0 ? (
-        <p className="media-card__empty">No services reported.</p>
+        <p className="ui-card__empty">No services reported.</p>
       ) : (
-        <ul className="media-health oa-status__grid">
+        <ul className="ui-health oa-status__grid">
           {rows.map((row) => (
             <li key={row.name}>
-              <span className={`media-dot media-dot--${TONE[row.state]}`} aria-hidden="true" />
-              <div className="media-health__body">
-                <p className="media-health__name">{row.name}</p>
-                <p className="media-health__detail">{row.detail || "\u00a0"}</p>
+              <span className={`ui-dot ui-dot--${TONE[row.state]}`} aria-hidden="true" />
+              <div className="ui-health__body">
+                <p className="ui-health__name">{row.name}</p>
+                <p className="ui-health__detail">{row.detail || "\u00a0"}</p>
               </div>
-              <span className={`media-tone media-tone--${TONE[row.state]}`}>{LABEL[row.state]}</span>
+              <span className={`ui-tone ui-tone--${TONE[row.state]}`}>{LABEL[row.state]}</span>
             </li>
           ))}
         </ul>

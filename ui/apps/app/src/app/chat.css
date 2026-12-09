@@ -203,8 +203,8 @@
   padding: 0 4px;
 }
 
-/* Media-agent PoC: Approve / Decline card for adds, downloads and cleanup. */
-.media-approval {
+/* Approve / Decline card base (theme.css styles it). */
+.ui-approval {
   border: 1px solid var(--border-default);
   background: var(--surface-primary);
   color: var(--text-primary);
@@ -214,36 +214,36 @@
   max-width: 560px;
   font-size: 14px;
 }
-.media-approval__summary {
+.ui-approval__summary {
   font-weight: 600;
   margin: 0 0 8px;
 }
-.media-approval__details {
+.ui-approval__details {
   font-size: 12px;
   opacity: 0.85;
 }
-.media-approval__details pre {
+.ui-approval__details pre {
   white-space: pre-wrap;
   word-break: break-word;
   margin: 6px 0 0;
 }
-.media-approval__actions {
+.ui-approval__actions {
   display: flex;
   gap: 8px;
   margin-top: 12px;
 }
-.media-approval__actions button {
+.ui-approval__actions button {
   cursor: pointer;
   border-radius: 8px;
   padding: 6px 14px;
   border: 1px solid var(--border-default);
 }
-.media-approval__yes {
+.ui-approval__yes {
   background: #189370;
   border-color: #189370 !important;
   color: #fff;
 }
-.media-approval__result {
+.ui-approval__result {
   margin: 10px 0 0;
   font-size: 13px;
   opacity: 0.8;

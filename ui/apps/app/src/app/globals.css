@@ -2,6 +2,16 @@
 
 @custom-variant dark (&:where(.dark, .dark *));
 
+/* The bundled font (public/fonts, SIL OFL): no web font is fetched from another site. One static weight; the
+   browser uses it for 400 and synthesises bolder weights. */
+@font-face {
+  font-family: "Plus Jakarta Sans";
+  src: url("/fonts/plus-jakarta-sans-medium.ttf") format("truetype");
+  font-weight: 500;
+  font-style: normal;
+  font-display: swap;
+}
+
 /* === Brand Design Tokens === */
 :root {
   --background: #F7F7F9;

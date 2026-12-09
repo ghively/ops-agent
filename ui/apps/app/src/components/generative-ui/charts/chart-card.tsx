@@ -114,8 +114,8 @@ export function ChartCard({ spec: initial }: { spec: ChartSpec }) {
   const tick = (value: number | string) => (time ? formatTime(Number(value), span) : String(value));
   const Chart = spec.type === "bar" ? BarChart : spec.type === "area" ? AreaChart : LineChart;
   return (
-    <section className="media-card oa-chart" aria-label={spec.title || "Chart"} data-testid="oa-chart">
-      <header className="media-card__head">
+    <section className="ui-card oa-chart" aria-label={spec.title || "Chart"} data-testid="oa-chart">
+      <header className="ui-card__head">
         <h3>{spec.title || "Chart"}</h3>
         {spec.unit && <p>{spec.unit}</p>}
         {initial.live && (
@@ -134,7 +134,7 @@ export function ChartCard({ spec: initial }: { spec: ChartSpec }) {
             <YAxis stroke="var(--text-tertiary)" tick={{ fontSize: 12 }} width={48} />
             <Tooltip
               labelFormatter={(value) => tick(value as number | string)}
-              contentStyle={{ background: "var(--media-surface-2)", border: "1px solid var(--media-line)", borderRadius: 10 }}
+              contentStyle={{ background: "var(--ui-surface-2)", border: "1px solid var(--ui-line)", borderRadius: 10 }}
             />
             {spec.series.length > 1 && <Legend />}
             {spec.series.map((series, index) => {

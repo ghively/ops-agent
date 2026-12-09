@@ -60,40 +60,40 @@ export function ApprovalCard({ interrupts, canApprove, onAnswer }: ApprovalCardP
     onAnswer(approved);
   };
   return (
-    <div className="media-approval oa-approval" role="group" aria-label="Approve action" data-testid="oa-approval">
-      <div className="media-approval__body">
-        <p className={`media-approval__eyebrow${answer ? ` media-approval__eyebrow--${answer}` : ""}`}>
+    <div className="ui-approval oa-approval" role="group" aria-label="Approve action" data-testid="oa-approval">
+      <div className="ui-approval__body">
+        <p className={`ui-approval__eyebrow${answer ? ` ui-approval__eyebrow--${answer}` : ""}`}>
           {answer === "approved" ? "Approved" : answer === "declined" ? "Declined" : "Needs your OK · nothing has run yet"}
         </p>
         {interrupts.map((item) => (
           <div key={item.id} className="oa-approval__item">
-            <p className="media-approval__title oa-approval__tool">{item.tool}</p>
-            <p className="media-approval__summary">{describeAction(item.tool, item.args)}</p>
-            <details className="media-approval__details">
+            <p className="ui-approval__title oa-approval__tool">{item.tool}</p>
+            <p className="ui-approval__summary">{describeAction(item.tool, item.args)}</p>
+            <details className="ui-approval__details">
               <summary>Exact action</summary>
               <pre>{shortArgs(item.args)}</pre>
             </details>
           </div>
         ))}
         {answer === "approved" && (
-          <p className="media-approval__result media-approval__result--yes" role="status">
+          <p className="ui-approval__result ui-approval__result--yes" role="status">
             <Icon name="check" size={15} strokeWidth={2.25} /> Approved. Running it now.
           </p>
         )}
         {answer === "declined" && (
-          <p className="media-approval__result media-approval__result--no" role="status">
+          <p className="ui-approval__result ui-approval__result--no" role="status">
             <Icon name="x" size={14} strokeWidth={2.25} /> Declined. Nothing was changed.
           </p>
         )}
         {!canApprove && !answer && (
-          <p className="media-approval__result">Only signed-in users can approve. Sign in (token, Tailscale or LAN identity) to approve.</p>
+          <p className="ui-approval__result">Only signed-in users can approve. Sign in (token, Tailscale or LAN identity) to approve.</p>
         )}
         {!answer && (
-          <div className="media-approval__actions">
-            <button type="button" className="media-approval__yes" onClick={() => answerWith(true)} disabled={!canApprove}>
+          <div className="ui-approval__actions">
+            <button type="button" className="ui-approval__yes" onClick={() => answerWith(true)} disabled={!canApprove}>
               Approve
             </button>
-            <button type="button" className="media-approval__no" onClick={() => answerWith(false)}>Decline</button>
+            <button type="button" className="ui-approval__no" onClick={() => answerWith(false)}>Decline</button>
           </div>
         )}
       </div>
