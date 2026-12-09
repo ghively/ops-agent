@@ -1,4 +1,8 @@
 name: observability
+# Published ports bind to OBS_BIND (an .env next to this file; default 127.0.0.1 = this host only). Prometheus
+# (--web.enable-lifecycle: POST /-/reload) and Alertmanager (silences, alerts) have no authentication: anyone who
+# reaches 9090 or 9093 can reload Prometheus or silence alerts without the agent's approval card. If the agent or
+# remote promtails run on other hosts, set OBS_BIND to this host's private address and firewall it to those hosts.
 
 services:
   prometheus:
@@ -14,7 +18,7 @@ services:
       - --storage.tsdb.retention.time=30d
       - --web.enable-lifecycle
     ports:
-      - "9090:9090"
+      - "${OBS_BIND:-127.0.0.1}:9090:9090"
     networks: [obs]
 
   alertmanager:
@@ -28,7 +32,7 @@ services:
       - --config.file=/etc/alertmanager/alertmanager.yml
       - --storage.path=/alertmanager
     ports:
-      - "9093:9093"
+      - "${OBS_BIND:-127.0.0.1}:9093:9093"
     networks: [obs]
 
   loki:
@@ -39,7 +43,7 @@ services:
       - ./loki-config.yml:/etc/loki/local-config.yaml:ro
       - loki-data:/loki
     ports:
-      - "3100:3100"
+      - "${OBS_BIND:-127.0.0.1}:3100:3100"
     networks: [obs]
 
   grafana:
@@ -53,7 +57,7 @@ services:
     volumes:
       - grafana-data:/var/lib/grafana
     ports:
-      - "3000:3000"
+      - "${OBS_BIND:-127.0.0.1}:3000:3000"
     networks: [obs]
     depends_on: [prometheus, loki]
     secrets: [grafana_admin_pw]

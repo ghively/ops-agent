@@ -34,7 +34,7 @@ services:
       STATUS_DIR: /status
       PYTHONDONTWRITEBYTECODE: "1"
     ports:
-      - "${AGENT_PORT:-8080}:8080"             # classic page + API; Alertmanager posts to /alerts/webhook here
+      - "${AGENT_BIND:-127.0.0.1}:${AGENT_PORT:-8080}:8080"   # classic page + API; Alertmanager posts to /alerts/webhook here
     volumes:
       - sessions:/data/sessions
       - ${AGENT_STATUS_DIR:-./status}:/status:ro
@@ -68,7 +68,7 @@ services:
       # Host(s) running `tailscale serve`: only their requests may carry Tailscale identity (empty = never)
       TAILSCALE_SERVE_HOSTS: ${TAILSCALE_SERVE_HOSTS:-}
     ports:
-      - "${UI_PORT:-8090}:3000"
+      - "${UI_BIND:-127.0.0.1}:${UI_PORT:-8090}:3000"
     depends_on:
       - agent
     tmpfs:
@@ -108,7 +108,7 @@ services:
     depends_on:
       - kiwifs-ollama
     ports:
-      - "${KIWI_PORT:-3333}:3333"
+      - "${KIWI_BIND:-127.0.0.1}:${KIWI_PORT:-3333}:3333"
     volumes:
       - ${KIWI_DATA:-/srv/kiwifs}/joint:/data
       - ${KIWI_DATA:-/srv/kiwifs}/runs:/data-runs
@@ -157,7 +157,7 @@ services:
       - litellm-db
       - litellm-ollama
     ports:
-      - "${LITELLM_PORT:-4000}:4000"
+      - "${LITELLM_BIND:-127.0.0.1}:${LITELLM_PORT:-4000}:4000"
     volumes:
       - ../../config/litellm/config.yaml:/app/config.yaml:ro
     networks: [ops]

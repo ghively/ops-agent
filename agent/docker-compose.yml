@@ -20,7 +20,7 @@ services:
       SERVICE_MAP_FILE: /config/services.yaml  # service map panel + /status (config/agent/services.yaml.example)
       PYTHONDONTWRITEBYTECODE: "1"
     ports:
-      - "${AGENT_PORT:-8080}:8080"
+      - "${AGENT_BIND:-127.0.0.1}:${AGENT_PORT:-8080}:8080"
     volumes:
       - sessions:/data/sessions
       - ${AGENT_ENV_DIR:?set AGENT_ENV_DIR in .env}/status:/status:ro
@@ -58,7 +58,7 @@ services:
       # Peers allowed to bring Tailscale identity into the UI (the `tailscale serve` host). Empty = none.
       TAILSCALE_SERVE_HOSTS: ${TAILSCALE_SERVE_HOSTS:-}
     ports:
-      - "${UI_PORT:-8090}:3000"
+      - "${UI_BIND:-127.0.0.1}:${UI_PORT:-8090}:3000"
     depends_on:
       - agent
     user: "1001:1001"

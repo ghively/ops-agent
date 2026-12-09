@@ -42,7 +42,7 @@ services:
     depends_on:
       - ollama
     ports:
-      - "${KIWI_PORT:-3333}:3333"
+      - "${KIWI_BIND:-127.0.0.1}:${KIWI_PORT:-3333}:3333"
       # S3 (3334) and WebDAV (3335) are enabled in the command above; publish them only if you use them.
     volumes:
       - ${KIWI_DATA:-/srv/kiwifs}/joint:/data
