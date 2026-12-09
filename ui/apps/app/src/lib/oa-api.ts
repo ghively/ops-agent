@@ -25,10 +25,9 @@ export function usePanel<T>(path: string, everyMs = 0) {
   }, [path]);
   useEffect(() => {
     alive.current = true;
-    load();
-    if (!everyMs) return () => { alive.current = false; };
-    const timer = window.setInterval(() => document.visibilityState === "visible" && load(), everyMs);
-    return () => { alive.current = false; window.clearInterval(timer); };
+    const first = window.setTimeout(load, 0);  // not synchronously in the effect body (react-hooks/set-state-in-effect)
+    const timer = everyMs ? window.setInterval(() => document.visibilityState === "visible" && load(), everyMs) : 0;
+    return () => { alive.current = false; window.clearTimeout(first); if (timer) window.clearInterval(timer); };
   }, [load, everyMs]);
   return { data, error, loading, reload: load };
 }
