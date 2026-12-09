@@ -29,7 +29,7 @@ flowchart LR
 | Model | a LiteLLM route (`AGENT_MODEL`); the example config uses a cheap cloud model with a stronger cloud fallback and a local CPU model as the last fallback |
 | Tools | `kb_search` (semantic endpoint first, then keyword, deduped), `kb_read`, `service_status`, `kb_save`, the observability tools (`agent/OPS.md`) and optional MLWiki tools |
 | Memory | per-user conversation history (Strands FileSessionManager) in a Docker volume |
-| Identity | 1) bearer token, 2) `Tailscale-User-Login` header, honoured only from the `tailscale serve` host or the UI container, 3) optional LAN auto sign-in, 4) `guest` (read-only). Details in `deploy/exposure/README.md` |
+| Identity | 1) bearer token, 2) `Tailscale-User-Login` header, honoured only from the `tailscale serve` host or the UI container, full login mapped through `TAILSCALE_USER_MAP` (unmapped = guest), 3) optional LAN auto sign-in, 4) `guest` (knowledge-base tools and `service_status` only). Details in `deploy/exposure/README.md` |
 | Scheduled checks | model-free loop in the agent: optional backup / disk / embedding-coverage / off-box snapshots, TLS expiry; shown in the Alerts panel |
 
 ## How the agent is sandboxed
@@ -45,7 +45,10 @@ how far that has been checked in this repository.
 | Knowledge | read key (scope read) for search and read; a separate write key bound to the `runs` space for `kb_save`, so the curated space cannot be written by the agent | depends on KiwiFS key scopes (`config/kiwifs/config.toml`); `deploy/DEPLOY.md` step 1 has the manual checks |
 | Model gateway | LiteLLM virtual key limited to the agent's routes with a monthly budget; the master key stays off the agent host | manual checks in `deploy/DEPLOY.md` step 2 |
 | Tools | each tool calls one fixed backend; there is no shell tool, no file-system tool and no free-form HTTP tool | by construction; `docs/TOOLS.md` is generated from the code |
-| Human approval | 17 tools (config changes, reloads, restarts, deletes, user admin, Wazuh restarts, creating or ending a silence, saving to the KB) raise an AG-UI interrupt and run only after a signed-in user presses Approve; guests get none of them; `/chat` gets none of them; every decision and result is written to an audit log | offline pytest suite (`agent/tests/`, in CI) |
+| Human approval | 17 tools (config changes, reloads, restarts, deletes, user admin, Wazuh restarts, creating or ending a silence, saving to the KB) raise an AG-UI interrupt and run only after a signed-in user presses Approve; guests get none of them; `/chat` gets none of them; every decision and result is written to an audit log, including approvals sent as a native AG-UI `resume`. The one write without a card is the alert panel's Silence button (see known limit 10) | offline pytest suite (`agent/tests/`, in CI) |
+| Guests | anyone not signed in gets only `kb_search`, `kb_read`, `service_status` and the MLWiki tools: no logs, metrics, Wazuh alerts, configs or user lists, no panels | offline pytest suite |
+| Cross-site requests | the agent answers 415 to any POST that is not `application/json`; the UI refuses state-changing requests that are not JSON or not from its own origin, so a web page a signed-in person visits cannot act as them | pytest and vitest |
+| Published ports | every compose file binds its ports to `127.0.0.1` unless you set `*_BIND` (`OBS_BIND` for the observability stack) to a private address | `docker compose config` only |
 | Observability writes | changes go through the obs-operator sidecar: validated (`promtool`, `amtool`, `loki -verify-config`, `promtail -check-syntax`), backed up, git-committed and rolled back automatically if the reload fails | `agent/test_ops_tools.py` against a live stack only; not in CI |
 | Rendering | model-written SVG is sanitised with DOMPurify's SVG profile and shown only through an `<img>` data URL; Mermaid renders client-side | UI unit tests (vitest, in CI) |
 | Secrets | mode-600 env files on the hosts; nothing secret in the repo | templates use `CHANGE_ME` placeholders |
@@ -74,3 +77,12 @@ These are real and not fixed in this code. Read them before you deploy.
    depends on Node and Next.js internals, so check it after every upgrade (`GET /whoami` through the UI).
 9. **Sessions and the audit log are plain files** in a Docker volume (sqlite + JSON); anyone with access to the agent
    host can read every conversation.
+10. **The alert panel's Silence button does not use the approval card.** The click is itself a signed-in person's
+   decision about one alert on screen, not a model's proposal, so it creates the silence directly. It is kept narrow:
+   exact matches on `alertname` / `instance` / `job` only (a value with `= ~ ! ,` quotes or backslashes is refused),
+   at most 4 hours, guests and cross-site requests refused, and written to the audit log.
+11. **Prometheus and Alertmanager have no authentication.** Prometheus runs with `--web.enable-lifecycle` (obs-operator
+   reloads it through `POST /-/reload`) and Alertmanager's API creates silences. Anyone who can reach ports 9090 or
+   9093 can reload Prometheus or silence alerts without any approval. `obs-operator/stack/docker-compose.yml` binds
+   them to `127.0.0.1` by default; if you set `OBS_BIND` to a private address so the agent can reach them, firewall
+   it to the agent and promtail hosts.

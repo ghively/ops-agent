@@ -5,9 +5,11 @@ A self-hosted knowledge and operations assistant for a small homelab or team. A 
 **Prometheus / Loki / Grafana / Alertmanager / Wazuh** stack. A **CopilotKit / AG-UI** web front end shows the
 answers, live tool steps, charts and diagrams, and an alert / services / approvals side panel.
 
-Every tool that changes something (config changes, reloads, restarts, deletes, user admin, alert silences, saving to
-the knowledge base) pauses the run and shows an Approve / Decline card; it runs only after a signed-in person
-approves. Guests get read-only tools. Every decision is written to an audit log.
+Every tool the agent can call that changes something (config changes, reloads, restarts, deletes, user admin, alert
+silences, saving to the knowledge base) pauses the run and shows an Approve / Decline card; it runs only after a
+signed-in person approves. The one change made without a card is the alert panel's own Silence button, a person's
+click on one alert (see "Known limits"). Guests get only the knowledge-base tools (KiwiFS and the optional MLWiki)
+and the service up/down check. Every decision is written to an audit log.
 
 ## Status: what was and was not tested
 
@@ -18,13 +20,17 @@ were renamed and a few behaviours changed (for example, the snapshot checks are 
 | Check | Result |
 |---|---|
 | `ruff check --select F,E9,B .` | clean |
-| `pytest` (offline: fake model, no backends, no network) | 42 passed: approval list, guest limits, the approve/decline round trip through `/agui`, audit rows, panels refusing guests, snapshot checks |
-| UI `eslint`, `tsc --noEmit`, `vitest run` | 0 errors (1 warning), clean, 22 passed |
+| `pytest` (offline: fake model, no backends, no network) | 75 passed: approval list, guest limits, the approve/decline round trip through `/agui` (CopilotKit and native AG-UI resumes), audit rows, panels refusing guests, the panel Silence button's limits, JSON-only POSTs, Tailscale login mapping, snapshot checks |
+| UI `eslint`, `tsc --noEmit`, `vitest run` | 0 problems, clean, 27 passed (including the same-origin check on the UI's POST routes) |
+| UI production build (`next build`) | builds |
+| `pnpm audit --prod` | 0 critical, 1 high (see "Known limits") |
 | `docker compose config` for `deploy/compose/` (all profiles), `agent/`, `config/kiwifs/`, `config/litellm/`, `obs-operator/stack/` | all parse |
 | `sh -n` on every shell script | OK |
 | `deploy/gen_tools_doc.py --check-env` (every variable the code reads is documented) | 0 undocumented |
 
-The same checks run in CI (`.github/workflows/ci.yml`), except the compose and shell checks.
+The same checks run in CI (`.github/workflows/ci.yml`), except the compose and shell checks, the UI build and the
+audit. Dependabot (`.github/dependabot.yml`) opens weekly update pull requests for the UI, the agent, the Dockerfiles
+and the workflow actions.
 
 Not tested here: building and starting the containers, any live backend (KiwiFS, LiteLLM, Prometheus, Loki,
 Grafana, Wazuh), the obs-operator sidecar, the egress allowlist script, `agent/deploy.sh`, the identity header rules,
@@ -71,10 +77,13 @@ docker compose up -d --build                          # agent + UI; KiwiFS and L
 # or everything on this host: docker compose --profile kb --profile llm up -d --build
 ```
 
-Then open `http://<host>:8090`. The UI has no login: it signs you in only through Tailscale identity
-(`tailscale serve`, see `deploy/exposure/`) or LAN auto sign-in; otherwise you are `guest` (read-only, cannot
-approve). Bearer tokens from `AGENT_USERS` work on the agent's own port (`:8080`: the classic chat page and the API),
-not in the UI. The full guide, including how to create every credential, is `deploy/DEPLOY.md`. The KiwiFS image in the compose files is a community build from Docker Hub, pinned by digest.
+Every port is published on `127.0.0.1` only, so open `http://127.0.0.1:8090` on that host, or put `tailscale serve`
+or a reverse proxy in front (`deploy/exposure/`). To reach it from other machines directly, set `UI_BIND` (and
+`AGENT_BIND` for the agent's port) in `.env` to a private address; anyone who can reach those ports can use the app as
+a guest. The UI has no login: it signs you in only through Tailscale identity (`tailscale serve`, with each full login
+listed in `TAILSCALE_USER_MAP`) or LAN auto sign-in; otherwise you are `guest` (knowledge-base tools and service
+status only, no panels, cannot approve). Bearer tokens from `AGENT_USERS` work on the agent's own port (`:8080`: the
+classic chat page and the API), not in the UI. The full guide, including how to create every credential, is `deploy/DEPLOY.md`. The KiwiFS image in the compose files is a community build from Docker Hub, pinned by digest.
 
 ## Security model and known limits
 
@@ -88,6 +97,14 @@ Known limits, not fixed in this code:
 
 - **LAN auto sign-in can approve changes.** It is off by default; if you turn it on, everyone on those networks is a
   full user.
+- **The alert panel's Silence button does not use the approval card.** Agent-proposed silences always stop for
+  approval; the panel button is a signed-in person's own click on one alert, so it silences directly. It accepts only
+  exact `alertname` / `instance` / `job` values (no regex or negation), lasts at most 4 hours, refuses guests and
+  cross-site requests, and is written to the audit log.
+- **Prometheus and Alertmanager have no authentication.** Anyone who can reach ports 9090 / 9093 of the observability
+  stack can reload Prometheus (`--web.enable-lifecycle`) or create silences, bypassing the approval card entirely.
+  `obs-operator/stack/docker-compose.yml` binds them to `127.0.0.1` unless you set `OBS_BIND`; if you do, use a private
+  address and firewall it to the agent and promtail hosts.
 - **Prompt injection is contained only by the approval card.** Logs, Wazuh alerts and KB pages can carry attacker
   text; a person still has to read the arguments on the card before approving.
 - **Approved config changes are powerful**: the config tools write whole Prometheus / Loki / Promtail / Alertmanager
@@ -97,6 +114,8 @@ Known limits, not fixed in this code:
 - **The `tailscale serve` host or reverse proxy is a trust root**: anyone with a shell there can claim any user.
 - The classic page stores its token in `localStorage`; conversations and the audit log are plain files on the agent
   host.
+- **One high advisory remains in `pnpm audit --prod`:** zod 3 (memory use when validating oversized constrained
+  collections) is fixed only in zod 4, and CopilotKit's AG-UI packages require zod 3.
 
 ## Licence
 

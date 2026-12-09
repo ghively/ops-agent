@@ -61,7 +61,7 @@ On the KiwiFS host:
 sudo mkdir -p /srv/kiwifs/{compose,joint/.kiwi,runs,secrets} && sudo chmod 700 /srv/kiwifs/secrets
 sudo cp config/kiwifs/docker-compose.yml config/kiwifs/.env.example /srv/kiwifs/compose/
 sudo cp -r config/kiwifs/events /srv/kiwifs/compose/            # optional events sidecar
-sudo mv /srv/kiwifs/compose/.env.example /srv/kiwifs/compose/.env
+sudo mv /srv/kiwifs/compose/.env.example /srv/kiwifs/compose/.env   # KIWI_BIND: this host's private address if the agent runs elsewhere
 sudo cp -r config/kiwifs/kiwi/{schemas,views,workflows,SCHEMA.md} /srv/kiwifs/joint/.kiwi/
 sudo install -m 600 config/kiwifs/config.toml /srv/kiwifs/joint/.kiwi/config.toml
 ```
@@ -120,6 +120,10 @@ sudo mkdir -p /srv/litellm && sudo cp config/litellm/{config.yaml,docker-compose
 sudo install -m 600 config/litellm/.env.example /srv/litellm/.env && sudoedit /srv/litellm/.env
 ```
 
+Every compose file in this repo publishes its ports on `127.0.0.1` unless told otherwise. When the agent runs on
+another host, set `LITELLM_BIND` (here) and `KIWI_BIND` (step 1) to this host's private address, never `0.0.0.0` on a
+host with a public interface.
+
 **Credentials.**
 
 - `LITELLM_MASTER_KEY`: `printf 'sk-%s\n' "$(openssl rand -hex 24)"`. Admin only.
@@ -172,7 +176,12 @@ sudo cp ~/ops-agent/config/obs/prometheus.yml.example prometheus.yml && sudoedit
 sudo cp ~/ops-agent/config/obs/alertmanager.yml alertmanager/alertmanager.yml && sudoedit alertmanager/alertmanager.yml  # AGENT_HOST
 sudo cp ~/ops-agent/config/obs/loki-config.yml ~/ops-agent/config/obs/promtail-config.yml .
 sudo sh -c 'umask 077; openssl rand -base64 24 > grafana_admin_pw.txt'          # Grafana 'admin' password (compose secret)
+echo OBS_BIND=10.0.0.10 | sudo tee .env   # this host's private address: the agent and remote promtails connect to it
 ```
+
+The stack's ports bind to `OBS_BIND` (default `127.0.0.1`). Prometheus (`--web.enable-lifecycle`) and Alertmanager
+have no authentication: anyone who reaches 9090 or 9093 can reload Prometheus or create silences without the agent's
+approval card. Use a private address and firewall those ports to the agent host and the promtail hosts.
 
 **Credential: Alertmanager webhook token** (shared with the agent as `ALERT_WEBHOOK_TOKEN`):
 
@@ -354,6 +363,8 @@ python3 deploy/gen_tools_doc.py --check-env config/agent/agent.env.example confi
 
 ```sh
 cd deploy/compose && cp .env.example .env && sudoedit .env    # AGENT_ENV_DIR=$D, AGENT_STATUS_DIR=$D/status, SERVICE_MAP_FILE=$D/services.yaml
+#   AGENT_BIND / UI_BIND: 127.0.0.1 (default) when tailscale serve or the proxy runs on this host; this host's private
+#   address (10.0.0.25 below) when it, Alertmanager's webhook or the checks below come from another host
 docker compose up -d --build                                  # agent + ui
 # or with KiwiFS and LiteLLM on the same box:  docker compose --profile kb --profile llm up -d --build
 ```
@@ -379,13 +390,15 @@ curl -s -H "$T" http://10.0.0.25:8080/panel/spend        # available=true, key_a
 curl -s -H "$T" http://10.0.0.25:8080/panel/map | python3 -m json.tool | head -40
 sudo env D=$D sh -c '. "$D/ops.env"; curl -s -X POST -H "Authorization: Bearer $ALERT_WEBHOOK_TOKEN" -H "Content-Type: application/json" \
   -d "{\"alerts\":[]}" http://127.0.0.1:8080/alerts/webhook'   # {"ok": true, "stored": 0}
-curl -s -o /dev/null -w '%{http_code}\n' -X POST -d '{}' http://10.0.0.25:8080/alerts/webhook   # 401
+curl -s -o /dev/null -w '%{http_code}\n' -X POST -H "Content-Type: application/json" -d '{}' http://10.0.0.25:8080/alerts/webhook   # 401
+curl -s -o /dev/null -w '%{http_code}\n' -X POST -H "$T" -d '{}' http://10.0.0.25:8080/panel/checks/run   # 415: POSTs must be JSON
 ```
 
 Offline tests (no network, fake model) from a checkout with the Python deps installed:
 `pip install -r agent/requirements.txt pytest httpx && pytest` (repo root; `agent/tests/`, also run in CI). They check
-that every tool that writes to a backend needs approval, that guests get no such tool, the approval round trip through
-`/agui`, and that panels refuse guests.
+that every tool that writes to a backend needs approval, that guests get only the knowledge-base and status tools,
+the approval round trip through `/agui` (also a native AG-UI resume is audited), that panels refuse guests, the panel
+Silence button's limits, JSON-only POSTs and the Tailscale login mapping.
 
 ## 6. UI
 
@@ -400,7 +413,9 @@ Verify: `curl -s http://10.0.0.25:8090/api/health` (200) and `curl -s http://10.
 tailnet only) or `Caddyfile`. Identity rules and header notes: `deploy/exposure/README.md`. After exposure:
 
 - put the proxy host's address (as the agent sees it) in `TRUSTED_PROXIES` and `TS_HEADER_PEERS`, the UI container
-  IP too, and in compose `TAILSCALE_SERVE_HOSTS`; map tailnet logins with `TAILSCALE_USER_MAP`;
+  IP too, and in compose `TAILSCALE_SERVE_HOSTS` (for a proxy on the same host: the compose network gateway, e.g.
+  `172.31.0.1`); map each full tailnet login with `TAILSCALE_USER_MAP` (`alice@example.com=alice`; unmapped logins
+  are guests);
 - set `GRAFANA_PUBLIC_URL` / `KIWI_PUBLIC_URL` to the URLs browsers use;
 - open the UI from a tailnet device: header shows your mapped user; Approve buttons are enabled.
 

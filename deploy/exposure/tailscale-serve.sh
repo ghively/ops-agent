@@ -3,7 +3,10 @@
 # on Proxmox that is the hypervisor, proxying to the CT's LAN address). Tailnet only (no funnel).
 # `tailscale serve` adds Tailscale-User-Login / -Name / -Profile-Pic headers for tailnet users; the UI forwards
 # Tailscale-User-Login to the agent, which maps it to a user (TAILSCALE_USER_MAP in agent.env).
-# Then set this host's LAN address (as the containers see it) in:
+# The compose files publish the UI and agent on 127.0.0.1 by default: on this same host use AGENT_HOST=127.0.0.1
+# (the containers then see this host as the compose network gateway, e.g. 172.31.0.1); from another host set
+# UI_BIND / AGENT_BIND in the compose .env to the agent host's private address.
+# Then set this host's address (as the containers see it) in:
 #   compose .env TAILSCALE_SERVE_HOSTS  (the UI forwards identity headers only from it)
 #   agent.env    TS_HEADER_PEERS        (with the UI container IP: the agent honours the header only from them)
 #   agent.env    TRUSTED_PROXIES        (X-Forwarded-For carries the client's 100.x address)

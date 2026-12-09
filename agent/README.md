@@ -18,11 +18,13 @@ message without them); everything else is off when unset.
 ## Identity
 No login screen (`app.user_of`), in this order (all variables in agent.env; every default is off = guest):
 1. a valid bearer token (`AGENT_USERS`);
-2. the `Tailscale-User-Login` header that `tailscale serve` adds, mapped by `TAILSCALE_USER_MAP`, **only** when the
-   TCP peer is in `TS_HEADER_PEERS` (the serve host and the UI container); from any other peer the header is ignored;
+2. the `Tailscale-User-Login` header that `tailscale serve` adds, **only** when the TCP peer is in `TS_HEADER_PEERS`
+   (the serve host and the UI container); from any other peer the header is ignored. The full login is looked up in
+   `TAILSCALE_USER_MAP` (`alice@example.com=alice`); an unmapped login is a guest;
 3. **LAN auto sign-in**: no token, no header and a real client address in `LAN_AUTO_NETS` → `LAN_AUTO_USER`;
-4. otherwise `guest` (also tailnet clients without a Tailscale header). Guests get read-only tools, no panels except
-   `/status`, and no stored conversation.
+4. otherwise `guest` (also tailnet clients without a Tailscale header). Guests get only `kb_search`, `kb_read`,
+   `service_status` and the MLWiki tools (`GUEST_TOOLS`: no logs, metrics, Wazuh alerts, configs or user lists), no
+   panels except `/status`, and no stored conversation.
 
 Real client address: the TCP peer, or, while the peer is a trusted proxy (`TRUSTED_PROXIES`: the UI container and the
 host running `tailscale serve` / a reverse proxy), the next `X-Forwarded-For` hop from the right. The UI runs
@@ -47,8 +49,13 @@ the peer. `GET /whoami` returns `{user, client}`. The header and proxy rules hav
   ag-ui-strands pauses the run before the tool runs; the agent forwards that as CopilotKit's `on_interrupt` event (the
   Approve/Decline card); the next run resumes with `{approved: true|false}`. Decline = the tool is cancelled. Every
   decision and its result go to the audit log.
-- `POST /chat` (classic page, e2e) has **read-only tools only**. Guests get no stored conversation: each guest request
-  starts fresh.
+- `POST /chat` (classic page, e2e) has **read-only tools only**, and guests get only `GUEST_TOOLS` there too. Guests
+  get no stored conversation: each guest request starts fresh.
+- Every approval is audited: `_resume_entries` builds the resume for both CopilotKit's `forwardedProps.command.resume`
+  and a native AG-UI `resume`, checks each interrupt against the pending table (same user and thread) and writes the
+  audit row; any resume entry it did not check is dropped.
+- Every POST needs `Content-Type: application/json` (415 otherwise), so a page on another site cannot drive the API
+  with a visitor's identity without a CORS preflight, which the agent never grants.
 - **Scheduled checks** (`checks.py`, asyncio loop in the agent, no model calls): optional backup / disk / KiwiFS
   coverage / off-box snapshots read from `STATUS_DIR` (hourly; you supply the files, shapes in `checks.py`) and TLS
   expiry of `TLS_ENDPOINTS` (daily). Results are deduped OK/WARN/FAIL items in sqlite, shown in the Alerts panel and
@@ -57,8 +64,9 @@ the peer. `GET /whoami` returns `{user, client}`. The header and proxy rules hav
 
 ## Endpoints
 `/` classic page · `/health` · `/whoami` · `/status` · `/history` · `POST /chat` · `POST /agui` (AG-UI SSE) ·
-model-free panel APIs (`panels.py`, signed-in users only): `/panel/alerts`, `POST /panel/silence` (a direct human
-button in the UI, so no approval card), `/panel/audit`, `/panel/map`, `/panel/spend`, `/panel/chart?query=&minutes=`,
+model-free panel APIs (`panels.py`, signed-in users only): `/panel/alerts`, `POST /panel/silence` (the inbox's
+Silence button: a person's click on one alert, so no approval card; exact-match `alertname` / `instance` / `job`
+values only, operator characters refused, at most 4 hours, audited), `/panel/audit`, `/panel/map`, `/panel/spend`, `/panel/chart?query=&minutes=`,
 `POST /panel/slash`, `/panel/checks`, `POST /panel/checks/run` · `POST /alerts/webhook` (Alertmanager receiver, bearer
 `ALERT_WEBHOOK_TOKEN`). Full list: `docs/TOOLS.md`.
 
@@ -90,7 +98,8 @@ button in the UI, so no approval card), `/panel/audit`, `/panel/map`, `/panel/sp
   only; never leave it on).
 - `tests/` (`pytest` from the repo root, run in CI): offline, fake model, no network. The approval list (every tool
   that writes needs approval), guest limits, the approval bridge through `/agui` (decline → cancelled, approve → runs,
-  audit rows), and panels refusing guests.
+  audit rows, native AG-UI resumes audited too), panels refusing guests, the panel Silence button's limits, JSON-only
+  POSTs, and Tailscale login mapping.
 - `e2e.sh`: a few questions through `/chat` against a running deployment (edit them for your KB).
 - `test_ops_tools.py`: live smoke test of every ops tool against a running deployment (see its header; it makes real,
   reverted changes).

@@ -11,7 +11,8 @@ Prometheus chart card, the sanitised SVG sketch renderer, the `/api/agent` allow
 Browser → Next.js (`ops-ui` container) → `/api/copilotkit` (CopilotKit runtime, per request) → AG-UI `HttpAgent` →
 `http://agent:8080/agui` inside the compose network.
 Panels call `/api/agent/<path>`: an allow-list proxy to the agent's model-free endpoints (`src/app/api/agent/[...path]/route.ts`).
-The browser never talks to the agent directly.
+The browser never talks to the agent directly. Both POST routes refuse requests that are not JSON or not from this
+same origin (`src/lib/same-origin.ts`), so another web page cannot act with a visitor's network identity.
 
 ## Features
 - Streaming answers, live tool steps (`components/tool-rendering.tsx`; declined tools show "declined, nothing changed").
@@ -23,7 +24,8 @@ The browser never talks to the agent directly.
 - Charts from `prom_query` ranges re-run every 30 s while visible (the Live pill toggles it).
 - KB paths in answers link to `NEXT_PUBLIC_KIWI_URL/page/<path>` when that build argument is set.
 - Panels beside the chat (a drawer under 1100 px): **Alerts** (Alertmanager, Grafana, webhook, Wazuh level 7+;
-  Explain / Silence 1h / Open in Grafana), **Services** (live map from the agent's service map file; click = details +
+  Explain / Silence 1h (exact match, no approval card: the click is the decision; the agent caps it at 4 h and
+  audits it) / Open in Grafana), **Services** (live map from the agent's service map file; click = details +
   "Ask about it"), **Approvals** (audit log; Undo on the newest committed config change → approval-gated
   `obs_config_rollback`).
 - Header: the model that served the latest request (LiteLLM response header) and the agent's spend against its
@@ -35,6 +37,9 @@ The browser never talks to the agent directly.
   `TAILSCALE_SERVE_HOSTS` (see `ops-server.cjs` and the agent README). The container is read-only, non-root, with no
   capabilities.
 - Slash commands answered without the model: `/status`, `/alerts`, `/logs <svc>`, `/backup`, `/help`.
+- Styles: `globals.css` (upstream base), `chat.css`, `theme.css` (the dark theme, its tokens and the shared pieces) and
+  `oa.css` (accent and ops cards). The font is the bundled Plus Jakarta Sans in `public/fonts` (SIL OFL); nothing is
+  loaded from another site.
 
 ## Adding a tool card
 Write a component taking `ToolCardProps` (`{name, status, parameters, result}`) in `src/components/generative-ui/oa-cards/`

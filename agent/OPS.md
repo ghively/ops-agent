@@ -54,7 +54,8 @@ Destructive: in `DESTRUCTIVE`, each needs approval (these 16 plus `kb_save`, whi
 `grafana_dashboard_upsert`, `grafana_dashboard_delete`, `grafana_datasource_upsert`, `grafana_datasource_delete`,
 `grafana_alert_rule_upsert`, `grafana_alert_rule_delete`, `grafana_silence_create`, `grafana_silence_expire`,
 `grafana_user_admin`, `wazuh_restart_agent`, `wazuh_manager_restart`. `agent/tests/test_approval_list.py` fails if a
-tool that writes to a backend is missing from this set. Guests on `/agui` get only the read-only tools.
+tool that writes to a backend is missing from this set. Guests get none of the ops tools, only the knowledge-base
+tools and `service_status` (`GUEST_TOOLS` in `app.py`).
 
 Config kinds for `obs_config_*`: `prometheus`, `rules` (`/opt/stack/rules/ops.yml`), `alertmanager`, `loki`, `promtail`.
 

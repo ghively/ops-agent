@@ -1,25 +1,28 @@
-# Caddy alternative to `tailscale serve` (LAN or public reverse proxy). The agent trusts identity ONLY from:
-#   1. Authorization: Bearer <token>  (AGENT_USERS)
-#   2. Tailscale-User-Login           (set by tailscale serve; Caddy must NOT pass a client-supplied one through)
+# Caddy alternative to `tailscale serve`: TLS and a reverse proxy, nothing more. It carries no identity.
+# The agent trusts identity ONLY from:
+#   1. Authorization: Bearer <token>  (AGENT_USERS; the classic page and the API, not the UI)
+#   2. Tailscale-User-Login           (set by `tailscale serve`; Caddy strips any client-supplied copy)
 #   3. LAN_AUTO_NETS                  (real client IP, X-Forwarded-For honoured only from TRUSTED_PROXIES)
-# So: strip any incoming Tailscale-User-Login, and put Caddy's address (as the UI container sees it) into
-# TRUSTED_PROXIES. For SSO, put an auth proxy in front (e.g. forward_auth to Authelia/oauth2-proxy) and map its
-# user header to Tailscale-User-Login here. Without that, remote users are "guest" (read-only, cannot approve).
+# So everyone who reaches the UI through this proxy is "guest" (knowledge base and service status only, cannot
+# approve). Do not add Caddy's address to TAILSCALE_SERVE_HOSTS, and keep it out of LAN_AUTO_NETS: the UI forwards
+# only its own TCP peer, so the agent would see every Caddy visitor as Caddy's address and sign them all in.
+# Single sign-on is not supported by this example: mapping an auth proxy's user header to Tailscale-User-Login
+# needs the proxy in TAILSCALE_SERVE_HOSTS and TS_HEADER_PEERS and an exact header-stripping order that this repo
+# does not test. Signed-in use goes through `tailscale serve` (tailscale-serve.sh).
+#
+# Caddy on the same host as the compose stack (ports bound to 127.0.0.1 by default). From another host, set
+# UI_BIND / AGENT_BIND in the compose .env to a private address and proxy to that instead.
 ops.example.lan {
 	encode zstd gzip
 	request_header -Tailscale-User-Login
-	# forward_auth authelia:9091 {
-	#	uri /api/verify?rd=https://auth.example.lan
-	#	copy_headers Remote-User
-	# }
-	# request_header Tailscale-User-Login {http.request.header.Remote-User}
-	reverse_proxy 10.0.0.25:8090
+	reverse_proxy 127.0.0.1:8090
 }
 
-# Classic chat page / API (optional). Do not expose /alerts/webhook publicly; Alertmanager reaches it on the LAN.
+# Classic chat page / API (optional; bearer tokens from AGENT_USERS sign in here). Do not expose /alerts/webhook
+# publicly; Alertmanager reaches it on the private network.
 agent.ops.example.lan {
 	request_header -Tailscale-User-Login
 	@webhook path /alerts/webhook
 	respond @webhook 404
-	reverse_proxy 10.0.0.25:8080
+	reverse_proxy 127.0.0.1:8080
 }
