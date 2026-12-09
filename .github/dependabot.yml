@@ -1,12 +1,12 @@
-# Weekly dependency update pull requests. Security updates are opened as soon as an advisory is published
-# (enable "Dependabot security updates" in the repository settings).
+# Security updates only: with open-pull-requests-limit 0, Dependabot opens a pull request when an advisory
+# is published and no routine version bumps. Raise the limit to get weekly version updates too.
 version: 2
 updates:
   - package-ecosystem: npm          # ui/ (pnpm workspace; pnpm-lock.yaml)
     directory: /ui
     schedule:
       interval: weekly
-    open-pull-requests-limit: 10
+    open-pull-requests-limit: 0
     groups:
       copilotkit:
         patterns: ["@copilotkit/*", "@ag-ui/*"]
@@ -16,11 +16,14 @@ updates:
     directory: /agent
     schedule:
       interval: weekly
+    open-pull-requests-limit: 0
   - package-ecosystem: github-actions
     directory: /
     schedule:
       interval: weekly
+    open-pull-requests-limit: 0
   - package-ecosystem: docker       # base images in agent/Dockerfile and ui/Dockerfile
     directories: ["/agent", "/ui"]
     schedule:
       interval: weekly
+    open-pull-requests-limit: 0
