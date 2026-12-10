@@ -20,7 +20,7 @@ were renamed and a few behaviours changed (for example, the snapshot checks are 
 | Check | Result |
 |---|---|
 | `ruff check --select F,E9,B .` | clean |
-| `pytest` (offline: fake model, no backends, no network) | 75 passed: approval list, guest limits, the approve/decline round trip through `/agui` (CopilotKit and native AG-UI resumes), audit rows, panels refusing guests, the panel Silence button's limits, JSON-only POSTs, Tailscale login mapping, snapshot checks |
+| `pytest` (offline: fake model, no backends, no network) | 78 passed: approval list, guest limits, the approve/decline round trip through `/agui` (CopilotKit and native AG-UI resumes), audit rows, panels refusing guests, the panel Silence button going through the approval card, JSON-only POSTs, Tailscale login mapping, snapshot checks |
 | UI `eslint`, `tsc --noEmit`, `vitest run` | 0 problems, clean, 27 passed (including the same-origin check on the UI's POST routes) |
 | UI production build (`next build`) | builds |
 | `pnpm audit --prod` | 0 critical, 1 high (see "Known limits") |
@@ -32,7 +32,11 @@ The same checks run in CI (`.github/workflows/ci.yml`), except the compose and s
 audit. Dependabot (`.github/dependabot.yml`) opens weekly update pull requests for the UI, the agent, the Dockerfiles
 and the workflow actions.
 
-Not tested here: building and starting the containers, any live backend (KiwiFS, LiteLLM, Prometheus, Loki,
+Both images (agent and UI) were also built and started once with a scripted stand-in model and a recording fake
+backend, to check the Silence button: the click raised the approval card with nothing sent, a decline sent nothing,
+an approval sent one exact-match silence, and `POST /panel/silence` answered 410.
+
+Not tested here: any live backend (KiwiFS, LiteLLM, Prometheus, Loki,
 Grafana, Wazuh), the obs-operator sidecar, the egress allowlist script, `agent/deploy.sh`, the identity header rules,
 and the end-to-end and live smoke tests (`agent/e2e.sh`, `agent/test_ops_tools.py`), which need a running deployment.
 Expect to fix things on a first install.
