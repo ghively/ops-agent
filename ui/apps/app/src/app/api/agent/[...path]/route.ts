@@ -4,7 +4,7 @@ import { refuseCrossSite } from "@/lib/same-origin";
 
 // Model-free agent endpoints the UI panels use. Nothing else is proxied; the browser never talks to the agent.
 const GET_ALLOWED = new Set(["status", "whoami", "health", "panel/alerts", "panel/audit", "panel/map", "panel/spend", "panel/chart", "panel/checks"]);
-const POST_ALLOWED = new Set(["panel/silence", "panel/slash", "panel/checks/run"]);
+const POST_ALLOWED = new Set(["panel/slash", "panel/checks/run"]);
 
 async function forward(req: NextRequest, path: string, method: "GET" | "POST") {
   const allowed = method === "GET" ? GET_ALLOWED : POST_ALLOWED;

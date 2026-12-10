@@ -463,10 +463,10 @@ class Silence(BaseModel):
 
 @app.post("/panel/silence")
 def panel_silence(body: Silence, user: str = Depends(signed_in)):
-    try:
-        return {"result": panels.silence(user, body.alertmanager, body.matchers, body.minutes, body.comment)}
-    except ValueError as e:
-        raise HTTPException(400, str(e)) from None
+    """Retired: the panel's Silence button no longer posts a silence. It asks the assistant, which calls
+    grafana_silence_create and stops at the approval card (panels.silence_prompt). Nothing is sent to a backend."""
+    raise HTTPException(410, "the Silence button now goes through the approval card: ask the assistant to silence "
+                             "the alert and approve it on the card")
 
 
 @app.get("/panel/audit", dependencies=[Depends(signed_in)])

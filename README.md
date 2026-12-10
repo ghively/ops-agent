@@ -7,8 +7,8 @@ answers, live tool steps, charts and diagrams, and an alert / services / approva
 
 Every tool the agent can call that changes something (config changes, reloads, restarts, deletes, user admin, alert
 silences, saving to the knowledge base) pauses the run and shows an Approve / Decline card; it runs only after a
-signed-in person approves. The one change made without a card is the alert panel's own Silence button, a person's
-click on one alert (see "Known limits"). Guests get only the knowledge-base tools (KiwiFS and the optional MLWiki)
+signed-in person approves. The alert panel's Silence button uses the same card: the click asks the assistant for
+the silence, and the card decides. Guests get only the knowledge-base tools (KiwiFS and the optional MLWiki)
 and the service up/down check. Every decision is written to an audit log.
 
 ## Status: what was and was not tested
@@ -97,10 +97,9 @@ Known limits, not fixed in this code:
 
 - **LAN auto sign-in can approve changes.** It is off by default; if you turn it on, everyone on those networks is a
   full user.
-- **The alert panel's Silence button does not use the approval card.** Agent-proposed silences always stop for
-  approval; the panel button is a signed-in person's own click on one alert, so it silences directly. It accepts only
-  exact `alertname` / `instance` / `job` values (no regex or negation), lasts at most 4 hours, refuses guests and
-  cross-site requests, and is written to the audit log.
+- **The alert panel's Silence button depends on the model to raise the card.** The click sends the assistant a
+  ready-made request for an exact-match, one-hour silence; the assistant calls `grafana_silence_create`, which always
+  stops at the approval card. If the model answers without calling the tool, nothing is silenced.
 - **Prometheus and Alertmanager have no authentication.** Anyone who can reach ports 9090 / 9093 of the observability
   stack can reload Prometheus (`--web.enable-lifecycle`) or create silences, bypassing the approval card entirely.
   `obs-operator/stack/docker-compose.yml` binds them to `127.0.0.1` unless you set `OBS_BIND`; if you do, use a private

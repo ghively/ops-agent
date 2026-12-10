@@ -213,7 +213,7 @@ ROUTE_DESC = {
     "/panel/chart": "PromQL range query as chart JSON",
     "/panel/checks": "last results of the scheduled checks", "/panel/checks/run": "run all scheduled checks now",
     "/panel/map": "service map nodes/edges with live probe results (15 s cache)",
-    "/panel/silence": "the inbox Silence button: exact-match silence, at most 4 h, audited (no approval card)",
+    "/panel/silence": "retired (410): the inbox Silence button now asks the assistant, which stops at the approval card",
     "/panel/slash": "slash commands answered without the model",
     "/panel/spend": "LiteLLM virtual-key spend vs budget (/key/info)",
 }

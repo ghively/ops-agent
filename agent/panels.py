@@ -174,20 +174,23 @@ def alerts():
             })
     except Exception as e:  # noqa: BLE001
         errors.append(f"wazuh: {e}")
+    out = [_with_silence_prompt(item) for item in out]
     return {"alerts": out, "wazuh_total_24h": wazuh_total, "errors": errors, "grafana": GRAFANA_PUBLIC,
             "checked": datetime.now(timezone.utc).isoformat()[:19] + "Z"}
 
 
-# The alert panel's Silence button. It does not go through the approval card: the click is itself a signed-in
-# person's decision about one alert they are looking at, not a model's proposal. It is kept narrow instead:
-# exact-match matchers only (operator characters in a value are refused, never read as =~ / != / !~), at most
-# PANEL_SILENCE_MAX_MINUTES long, guests refused (app.signed_in), cross-site requests refused (app.py and the UI
-# proxy), and every silence is written to the audit log.
+# The alert panel's Silence button goes through the same approval card as every other state-changing action.
+# The click sends the assistant a ready-made request (silence_prompt below); the assistant calls
+# grafana_silence_create, which always stops at the Approve / Decline card, and the decision and its result
+# land in the audit log like any other. Nothing here posts a silence. The request stays narrow: exact-match
+# matchers only (operator characters in a value are refused, never read as =~ / != / !~) and at most
+# PANEL_SILENCE_MAX_MINUTES long.
 PANEL_SILENCE_MAX_MINUTES = 240
 _MATCHER_VALUE = re.compile(r'^[^=~!,"\\\s][^=~!,"\\\x00-\x1f]*$')
 
 
-def silence(user, alertmanager, matchers, minutes=60, comment=""):
+def silence_prompt(alertmanager, matchers, minutes=60, name=""):
+    """The chat request the Silence button sends. Raises ValueError for anything but a narrow, exact-match silence."""
     if alertmanager not in ("grafana", "prometheus"):
         raise ValueError("alertmanager must be grafana or prometheus")
     clean = {}
@@ -200,15 +203,21 @@ def silence(user, alertmanager, matchers, minutes=60, comment=""):
     if "alertname" not in clean:
         raise ValueError("an alertname matcher is required")
     minutes = min(max(int(minutes or 60), 5), PANEL_SILENCE_MAX_MINUTES)
-    ms = [{"name": k, "value": v, "isRegex": False, "isEqual": True} for k, v in clean.items()]
     spec = ",".join(f"{k}={v}" for k, v in clean.items())
+    return (f"Silence the alert {name or clean['alertname']} for {minutes} minutes. Call grafana_silence_create with "
+            f"exactly these arguments and nothing else: matchers \"{spec}\", minutes {minutes}, "
+            f"comment \"silenced {minutes} min from the {ASSISTANT_NAME} UI ({name or clean['alertname']})\", "
+            f"alertmanager \"{alertmanager}\". I will approve or decline on the card.")
+
+
+def _with_silence_prompt(item):
+    """Attach the Silence button's request to an alert item, or None when it cannot be silenced narrowly."""
+    target = item.get("silence")
     try:
-        text = o.post_silence(ms, minutes, comment or f"silenced from the {ASSISTANT_NAME} UI by {user}", alertmanager)
-    except Exception as e:  # noqa: BLE001
-        text = f"error: {type(e).__name__}: {str(e)[:300]}"
-    audit_add(user, "", "grafana_silence_create", {"matchers": spec, "minutes": minutes, "alertmanager": alertmanager},
-              "panel button (exact match, no approval card)", result=text)
-    return text
+        item["silence_prompt"] = silence_prompt(target["alertmanager"], target["matchers"], 60, item.get("name", "")) if target else None
+    except ValueError:
+        item["silence_prompt"] = None
+    return item
 
 
 def webhook_store(payload):

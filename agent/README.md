@@ -64,9 +64,8 @@ the peer. `GET /whoami` returns `{user, client}`. The header and proxy rules hav
 
 ## Endpoints
 `/` classic page · `/health` · `/whoami` · `/status` · `/history` · `POST /chat` · `POST /agui` (AG-UI SSE) ·
-model-free panel APIs (`panels.py`, signed-in users only): `/panel/alerts`, `POST /panel/silence` (the inbox's
-Silence button: a person's click on one alert, so no approval card; exact-match `alertname` / `instance` / `job`
-values only, operator characters refused, at most 4 hours, audited), `/panel/audit`, `/panel/map`, `/panel/spend`, `/panel/chart?query=&minutes=`,
+model-free panel APIs (`panels.py`, signed-in users only): `/panel/alerts`, `POST /panel/silence` (retired, answers 410: the inbox's
+Silence button now sends the assistant an exact-match request, and `grafana_silence_create` stops at the approval card), `/panel/audit`, `/panel/map`, `/panel/spend`, `/panel/chart?query=&minutes=`,
 `POST /panel/slash`, `/panel/checks`, `POST /panel/checks/run` · `POST /alerts/webhook` (Alertmanager receiver, bearer
 `ALERT_WEBHOOK_TOKEN`). Full list: `docs/TOOLS.md`.
 
