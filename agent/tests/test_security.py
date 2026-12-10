@@ -1,5 +1,5 @@
-"""Regression tests for the security review: every approval is audited, the panel Silence button is narrow and
-refuses cross-site requests, guests see only the knowledge bases, and Tailscale identity needs an explicit mapping."""
+"""Regression tests for the security review: every approval is audited, the panel Silence button goes through the
+approval card, state-changing posts refuse cross-site requests, guests see only the knowledge bases, and Tailscale identity needs an explicit mapping."""
 import pytest
 from starlette.requests import Request
 
@@ -60,27 +60,69 @@ def posted(monkeypatch):
 
 
 @pytest.mark.parametrize("value", ["~.*", "=~.*", "!=x", "a,b", ".*\"", " x", "a=b", "x\\y"])
-def test_panel_silence_refuses_operator_characters(posted, value):
+def test_silence_request_refuses_operator_characters(posted, value):
     with pytest.raises(ValueError):
-        panels.silence("alice", "grafana", {"alertname": value}, 60)
+        panels.silence_prompt("grafana", {"alertname": value}, 60)
     assert posted == []
 
 
-def test_panel_silence_is_exact_match_and_short(posted):
-    text = panels.silence("alice", "prometheus", {"alertname": "InstanceDown", "instance": "10.0.0.5:9100"}, 10080)
-    assert text.startswith("created silence")
+def test_silence_request_is_exact_match_and_short(posted):
+    text = panels.silence_prompt("prometheus", {"alertname": "InstanceDown", "instance": "10.0.0.5:9100"}, 10080, "InstanceDown")
+    assert "grafana_silence_create" in text
+    assert 'matchers "alertname=InstanceDown,instance=10.0.0.5:9100"' in text
+    assert f"minutes {panels.PANEL_SILENCE_MAX_MINUTES}" in text and 'alertmanager "prometheus"' in text
+    assert posted == [], "building the request sends nothing"
+
+
+def test_silence_request_refuses_unknown_labels(posted):
+    with pytest.raises(ValueError):
+        panels.silence_prompt("grafana", {"alertname": "X", "severity": "critical"}, 60)
+    assert posted == []
+
+
+def test_panel_has_no_way_to_silence_without_the_card():
+    assert not hasattr(panels, "silence"), "the direct, card-less silence is gone"
+
+
+def test_alert_items_carry_the_silence_request():
+    item = panels._with_silence_prompt(panels._am_item(
+        {"labels": {"alertname": "InstanceDown", "instance": "10.0.0.5:9100"}, "fingerprint": "f1"}, "alertmanager"))
+    assert "grafana_silence_create" in item["silence_prompt"] and "minutes 60" in item["silence_prompt"]
+    odd = panels._with_silence_prompt(panels._am_item({"labels": {"alertname": "a,b"}, "fingerprint": "f2"}, "alertmanager"))
+    assert odd["silence_prompt"] is None
+
+
+def test_silence_button_request_stops_at_the_approval_card(client, posted, monkeypatch):  # noqa: F811
+    """The whole path of a click: the button's request reaches the agent, the tool stops at the card, a decline
+    sends nothing, an approval sends exactly one exact-match silence, and both decisions are audited."""
+    import sys
+    prompt = panels.silence_prompt("prometheus", {"alertname": "InstanceDown", "instance": "10.0.0.5:9100"}, 60, "InstanceDown")
+    args = {"matchers": "alertname=InstanceDown,instance=10.0.0.5:9100", "minutes": 60,
+            "comment": "silenced 60 min from the UI", "alertmanager": "prometheus"}
+    # The scripted model can be loaded under two module names, and a user's agent keeps the one it was built with.
+    for name in ("tests.test_agui", "test_agui"):
+        fake = getattr(sys.modules.get(name), "_Fake", None)
+        if fake is not None:
+            monkeypatch.setattr(fake, "tool", "grafana_silence_create")
+            monkeypatch.setattr(fake, "args", args)
+    msgs = [{"id": "m1", "role": "user", "content": prompt}]
+    value = _interrupt(_run(client, ALICE, "th-btn", "b1", msgs))
+    assert value is not None and value["interrupts"][0]["tool"] == "grafana_silence_create"
+    assert posted == [], "nothing is sent before a person decides"
+
+    ev = _run(client, ALICE, "th-btn", "b2", msgs, {"command": {"resume": {"approved": False}, "interruptEvent": value}})
+    assert any("denied" in str(r) for r in _results(ev))
+    assert posted == [], "a decline sends nothing"
+
+    msgs2 = msgs + [{"id": "m2", "role": "user", "content": prompt}]
+    value2 = _interrupt(_run(client, ALICE, "th-btn", "b3", msgs2))
+    ev = _run(client, ALICE, "th-btn", "b4", msgs2, {"command": {"resume": {"approved": True}, "interruptEvent": value2}})
+    assert any("created silence" in str(r) for r in _results(ev))
     (_, _, body), = posted
     assert all(m["isRegex"] is False and m["isEqual"] is True for m in body["matchers"])
-    from datetime import datetime
-    length = datetime.fromisoformat(body["endsAt"]) - datetime.fromisoformat(body["startsAt"])
-    assert length.total_seconds() <= panels.PANEL_SILENCE_MAX_MINUTES * 60
-    row = [r for r in panels.audit_list() if r["tool"] == "grafana_silence_create"][0]
-    assert row["user"] == "alice" and "panel button" in row["decision"]
-
-
-def test_panel_silence_refuses_unknown_labels(posted):
-    with pytest.raises(ValueError):
-        panels.silence("alice", "grafana", {"alertname": "X", "severity": "critical"}, 60)
+    rows = [r for r in panels.audit_list() if r["thread"] == "th-btn"]
+    assert sorted(r["decision"] for r in rows) == ["approved", "declined"]
+    assert not any("panel button" in r["decision"] for r in panels.audit_list())
 
 
 @pytest.mark.parametrize("ctype", [None, "text/plain", "application/x-www-form-urlencoded", "multipart/form-data"])
@@ -92,12 +134,12 @@ def test_cross_site_style_posts_are_refused(client, posted, ctype):  # noqa: F81
     assert posted == []
 
 
-def test_panel_silence_with_json_works(client, posted):  # noqa: F811
+def test_old_panel_silence_endpoint_is_retired_and_sends_nothing(client, posted):  # noqa: F811
     resp = client.post("/panel/silence", json={"alertmanager": "grafana", "matchers": {"alertname": "X"}}, headers=ALICE)
-    assert resp.status_code == 200
-    resp = client.post("/panel/silence", json={"alertmanager": "grafana", "matchers": {"alertname": "~.*"}}, headers=ALICE)
-    assert resp.status_code == 400
-    assert len(posted) == 1
+    assert resp.status_code == 410
+    assert "approval card" in resp.json()["detail"]
+    assert posted == []
+    assert not [r for r in panels.audit_list() if "panel button" in r["decision"]]
 
 
 # ---- finding 2: guests get only the knowledge bases and the up/down check ------------------------------------

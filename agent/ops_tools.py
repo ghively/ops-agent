@@ -595,8 +595,8 @@ def grafana_silence_create(matchers: str, minutes: int, comment: str, alertmanag
 
 
 def post_silence(ms, minutes, comment, alertmanager):
-    """Create a silence from already-built Alertmanager matchers. Shared by grafana_silence_create (approved by a
-    person on the card) and the alert panel's Silence button (panels.silence, exact matches only)."""
+    """Create a silence from already-built Alertmanager matchers. Only grafana_silence_create calls it, after a
+    person approved on the card; the alert panel's Silence button sends that same request (panels.silence_prompt)."""
     if not ms:
         raise OpsError("at least one matcher is required")
     now = datetime.now(timezone.utc)

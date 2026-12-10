@@ -7,14 +7,14 @@ import { POST } from "@/app/api/agent/[...path]/route";
 const SILENCE_ALL = JSON.stringify({ alertmanager: "grafana", matchers: { alertname: "~.*" }, minutes: 10080 });
 
 function post(headers: Record<string, string>, body = SILENCE_ALL) {
-  return new NextRequest("http://ops.example.test:8090/api/agent/panel/silence", {
+  return new NextRequest("http://ops.example.test:8090/api/agent/panel/checks/run", {
     method: "POST",
     headers: { host: "ops.example.test:8090", ...headers },
     body,
   });
 }
 
-const params = { params: Promise.resolve({ path: ["panel", "silence"] }) };
+const params = { params: Promise.resolve({ path: ["panel", "checks", "run"] }) };
 
 describe("refuseCrossSite", () => {
   const h = (o: Record<string, string>) => new Headers({ host: "ops.example.test:8090", ...o });
@@ -41,7 +41,7 @@ describe("refuseCrossSite", () => {
   });
 });
 
-describe("POST /api/agent/panel/silence", () => {
+describe("POST /api/agent/panel/checks/run", () => {
   afterEach(() => vi.unstubAllGlobals());
 
   it("never reaches the agent for a cross-site or non-JSON request", async () => {

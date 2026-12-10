@@ -77,10 +77,10 @@ These are real and not fixed in this code. Read them before you deploy.
    depends on Node and Next.js internals, so check it after every upgrade (`GET /whoami` through the UI).
 9. **Sessions and the audit log are plain files** in a Docker volume (sqlite + JSON); anyone with access to the agent
    host can read every conversation.
-10. **The alert panel's Silence button does not use the approval card.** The click is itself a signed-in person's
-   decision about one alert on screen, not a model's proposal, so it creates the silence directly. It is kept narrow:
-   exact matches on `alertname` / `instance` / `job` only (a value with `= ~ ! ,` quotes or backslashes is refused),
-   at most 4 hours, guests and cross-site requests refused, and written to the audit log.
+10. **The alert panel's Silence button uses the approval card, through the model.** The click sends the assistant a
+   ready-made request (exact matches on `alertname` / `instance` / `job` only, one hour); the assistant calls
+   `grafana_silence_create`, which stops at the card. Nothing in the panel code posts a silence. If the model does
+   not call the tool, nothing is silenced.
 11. **Prometheus and Alertmanager have no authentication.** Prometheus runs with `--web.enable-lifecycle` (obs-operator
    reloads it through `POST /-/reload`) and Alertmanager's API creates silences. Anyone who can reach ports 9090 or
    9093 can reload Prometheus or silence alerts without any approval. `obs-operator/stack/docker-compose.yml` binds

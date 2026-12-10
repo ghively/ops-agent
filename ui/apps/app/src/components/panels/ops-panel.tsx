@@ -18,6 +18,8 @@ interface AlertItem {
   grafana: string | null;
   explain: string;
   silence: { alertmanager: string; matchers: Record<string, string> } | null;
+  /** The chat request the Silence button sends; the assistant then stops at the approval card. */
+  silence_prompt?: string | null;
 }
 
 interface CheckItem {
@@ -91,20 +93,8 @@ interface AuditEntry {
 
 const SOURCE_LABEL = { alertmanager: "Prometheus", grafana: "Grafana", webhook: "Alertmanager webhook", wazuh: "Wazuh" } as const;
 
-function AlertRow({ item, onSilenced }: { item: AlertItem; onSilenced: () => void }) {
+function AlertRow({ item }: { item: AlertItem }) {
   const send = useSendPrompt();
-  const [silencing, setSilencing] = useState<"idle" | "busy" | "done" | string>("idle");
-  const silence = async () => {
-    if (!item.silence) return;
-    setSilencing("busy");
-    try {
-      await postPanel("panel/silence", { ...item.silence, minutes: 60, comment: `silenced 1h from the Ops Agent UI (${item.name})` });
-      setSilencing("done");
-      onSilenced();
-    } catch (e) {
-      setSilencing(e instanceof Error ? e.message : "failed");
-    }
-  };
   const tone = item.source === "wazuh" ? (item.severity === "notice" ? "done" : "warn") : item.severity === "critical" ? "bad" : "warn";
   return (
     <li className="oa-alert" data-testid="oa-alert">
@@ -115,15 +105,14 @@ function AlertRow({ item, onSilenced }: { item: AlertItem; onSilenced: () => voi
         {item.summary && <p className="oa-alert__summary">{item.summary}</p>}
         <div className="oa-alert__actions">
           <button type="button" onClick={() => send?.(item.explain)} disabled={!send}>Explain</button>
-          {item.silence && (
-            <button type="button" onClick={silence} disabled={silencing === "busy" || silencing === "done"}
-              title="Silence for 1 hour (no approval needed)">
-              {silencing === "busy" ? "Silencing…" : silencing === "done" ? "Silenced 1h" : "Silence 1h"}
+          {item.silence_prompt && (
+            <button type="button" onClick={() => send?.(item.silence_prompt!)} disabled={!send}
+              title="Silence for 1 hour (you approve or decline on the card)">
+              Silence 1h…
             </button>
           )}
           {item.grafana && <a href={item.grafana} target="_blank" rel="noreferrer">Open in Grafana</a>}
         </div>
-        {silencing !== "idle" && silencing !== "busy" && silencing !== "done" && <p className="oa-alert__error">{silencing}</p>}
       </div>
     </li>
   );
@@ -142,12 +131,12 @@ function AlertsTab() {
           <Icon name="refresh" size={14} />
         </button>
       </div>
-      {firing.length > 0 && <ul className="oa-alerts">{firing.map((a) => <AlertRow key={a.id} item={a} onSilenced={reload} />)}</ul>}
+      {firing.length > 0 && <ul className="oa-alerts">{firing.map((a) => <AlertRow key={a.id} item={a} />)}</ul>}
       {firing.length === 0 && <p className="oa-panel__ok"><Icon name="check" size={14} /> No Prometheus, Grafana or webhook alerts firing.</p>}
       {wazuh.length > 0 && (
         <>
           <h4 className="oa-panel__subhead">Wazuh, level 7+ (latest 50, grouped)</h4>
-          <ul className="oa-alerts">{wazuh.map((a) => <AlertRow key={a.id} item={a} onSilenced={reload} />)}</ul>
+          <ul className="oa-alerts">{wazuh.map((a) => <AlertRow key={a.id} item={a} />)}</ul>
         </>
       )}
       {data.errors.length > 0 && <p className="oa-panel__note">Could not read: {data.errors.join("; ")}</p>}

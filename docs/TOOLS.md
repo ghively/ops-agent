@@ -467,7 +467,7 @@ Identity order (`user_of`): bearer token from `AGENT_USERS` -> `Tailscale-User-L
 | GET | `/panel/checks` | `panel_checks` (app.py:447) |  | 403 for guests (needs token / Tailscale / LAN identity) | last results of the scheduled checks |
 | POST | `/panel/checks/run` | `panel_checks_run` (app.py:452) |  | 403 for guests (needs token / Tailscale / LAN identity) | run all scheduled checks now |
 | GET | `/panel/map` | `panel_map` (app.py:478) |  | 403 for guests (needs token / Tailscale / LAN identity) | service map nodes/edges with live probe results (15 s cache) |
-| POST | `/panel/silence` | `panel_silence` (app.py:465) | body | 403 for guests (needs token / Tailscale / LAN identity) | the inbox Silence button: exact-match silence, at most 4 h, audited (no approval card) |
+| POST | `/panel/silence` | `panel_silence` (app.py:465) | body | 403 for guests (needs token / Tailscale / LAN identity) | Retired: the panel's Silence button no longer posts a silence. It asks the assistant, which calls |
 | POST | `/panel/slash` | `panel_slash` (app.py:493) | body | 403 for guests (needs token / Tailscale / LAN identity) | slash commands answered without the model |
 | GET | `/panel/spend` | `panel_spend` (app.py:483) |  | 403 for guests (needs token / Tailscale / LAN identity) | LiteLLM virtual-key spend vs budget (/key/info) |
 | GET | `/status` | `status` (app.py:422) |  | none | probe every SERVICES_JSON URL |
@@ -478,7 +478,7 @@ Identity order (`user_of`): bearer token from `AGENT_USERS` -> `Tailscale-User-L
 The browser never talks to the agent directly. The Next.js server forwards `/api/copilotkit` to `POST /agui` and only these panel paths via `/api/agent/<path>` (identity headers `Tailscale-User-Login` and `X-Forwarded-For` are forwarded):
 
 - GET: `status`, `whoami`, `health`, `panel/alerts`, `panel/audit`, `panel/map`, `panel/spend`, `panel/chart`, `panel/checks`
-- POST: `panel/silence`, `panel/slash`, `panel/checks/run`
+- POST: `panel/slash`, `panel/checks/run`
 
 Every POST to `/api/agent/...` and `/api/copilotkit` must be `Content-Type: application/json` from the same origin (`Sec-Fetch-Site: same-origin` when the browser sends it, and an `Origin` matching `Host` or `X-Forwarded-Host`); otherwise 415 or 403 (`ui/apps/app/src/lib/same-origin.ts`).
 
@@ -535,10 +535,10 @@ Full descriptions and examples: `config/agent/agent.env.example`, `config/agent/
 | `AGENT_MAX_TOKENS` | agent/app.py:163 |
 | `AGENT_MODEL` | agent/app.py:42 |
 | `AGENT_MODEL_PARAMS_JSON` | agent/app.py:165 |
-| `AGENT_NODE_ID` | agent/panels.py:262 |
+| `AGENT_NODE_ID` | agent/panels.py:271 |
 | `AGENT_USERS` | agent/app.py:44 |
 | `ALERTMANAGER_URL` | agent/ops_tools.py:22 |
-| `ALERT_WEBHOOK_TOKEN` | agent/panels.py:227 |
+| `ALERT_WEBHOOK_TOKEN` | agent/panels.py:236 |
 | `ASSISTANT_NAME` | agent/panels.py:21 |
 | `BACKUP_LOKI_SELECTOR` | agent/panels.py:28 |
 | `BACKUP_NOTE` | agent/panels.py:30 |
@@ -576,9 +576,9 @@ Full descriptions and examples: `config/agent/agent.env.example`, `config/agent/
 | `PORT` | obs-operator/obs_operator.py:18 |
 | `PROM_URL` | agent/ops_tools.py:20 |
 | `SERVICES_JSON` | agent/app.py:45 |
-| `SERVICE_MAP_EDGES_JSON` | agent/panels.py:260, agent/panels.py:261 |
-| `SERVICE_MAP_FILE` | agent/panels.py:241 |
-| `SERVICE_MAP_JSON` | agent/panels.py:241 |
+| `SERVICE_MAP_EDGES_JSON` | agent/panels.py:269, agent/panels.py:270 |
+| `SERVICE_MAP_FILE` | agent/panels.py:250 |
+| `SERVICE_MAP_JSON` | agent/panels.py:250 |
 | `SESSION_DIR` | agent/app.py:43, agent/panels.py:20 |
 | `STATUS_DIR` | agent/checks.py:30 |
 | `TAILSCALE_SERVE_HOSTS` | ui/apps/app/src/lib/copilotkit-runtime-options.ts:21 |
