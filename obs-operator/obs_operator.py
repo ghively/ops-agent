@@ -9,7 +9,7 @@ Every request except GET /health needs `Authorization: Bearer $OBS_OPERATOR_TOKE
 Every config change is validated first, backed up, applied, verified, and git-committed in
 /opt/stack; if apply/verify fails the previous content is restored and re-applied automatically.
 """
-import base64, hmac, json, os, re, ssl, subprocess, sys, time, urllib.parse, urllib.request
+import base64, functools, hmac, json, os, re, ssl, subprocess, sys, tempfile, threading, time, urllib.parse, urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 MODE = os.environ.get("MODE", "mon")
@@ -19,6 +19,8 @@ if not TOKEN.strip() or "CHANGE_ME" in TOKEN:
                      "(openssl rand -base64 32); it is empty or still the template placeholder")
 BIND = os.environ.get("BIND", "127.0.0.1")
 PORT = int(os.environ.get("PORT", "9111"))
+# Address the stack's ports are published on: the same OBS_BIND as in /opt/stack/.env (0.0.0.0 includes 127.0.0.1).
+OBS_ADDR = os.environ.get("OBS_BIND", "").strip().replace("0.0.0.0", "127.0.0.1") or "127.0.0.1"
 STACK = "/opt/stack"
 STAGING = f"{STACK}/.staging"
 BACKUPS = f"{STACK}/backups"
@@ -26,6 +28,8 @@ PROM_IMG = "prom/prometheus:v3.1.0"
 AM_IMG = "prom/alertmanager:v0.28.1"
 LOKI_IMG = "grafana/loki:3.4.2"
 MAX_OUT = 12000
+GREP_TIMEOUT = 2  # seconds
+_change_lock = threading.RLock()  # one config change, reload or restart at a time (the server is threaded)
 
 CONTAINERS = {"prometheus", "loki", "grafana", "alertmanager"}
 SERVICES_MON = {"promtail", "node-exporter", "obs-operator"}
@@ -33,7 +37,10 @@ SERVICES_WAZUH = {"wazuh-manager", "wazuh-indexer", "wazuh-dashboard", "filebeat
 
 
 def sh(cmd, timeout=120, input=None):
-    p = subprocess.run(cmd, shell=isinstance(cmd, str), capture_output=True, text=True, timeout=timeout, input=input)
+    try:
+        p = subprocess.run(cmd, shell=isinstance(cmd, str), capture_output=True, text=True, timeout=timeout, input=input)
+    except subprocess.TimeoutExpired:
+        return 124, f"timed out after {timeout} s"  # a failed step, so set_config still restores the old file
     return p.returncode, (p.stdout + p.stderr).strip()
 
 
@@ -50,20 +57,13 @@ def http(url, method="GET", data=None, timeout=15):
 
 # ---------------------------------------------------------------- config kinds (mon)
 def _prom_reload():
-    code, body = http("http://127.0.0.1:9090/-/reload", "POST")
-    if code != 200:
-        return False, f"prometheus reload HTTP {code}: {body[:400]}"
-    time.sleep(1)
-    code, body = http("http://127.0.0.1:9090/api/v1/query?query=prometheus_config_last_reload_successful")
-    try:
-        ok = json.loads(body)["data"]["result"][0]["value"][1] == "1"
-    except Exception:  # noqa: BLE001
-        ok = False
-    return ok, "prometheus reloaded" if ok else f"prometheus reload not successful: {body[:300]}"
+    # Prometheus answers when the reload is done: 200 = the new config is live, 500 = it was rejected (with the reason).
+    code, body = http(f"http://{OBS_ADDR}:9090/-/reload", "POST", timeout=60)
+    return code == 200, "prometheus reloaded" if code == 200 else f"prometheus reload HTTP {code}: {body[:400]}"
 
 
 def _am_reload():
-    code, body = http("http://127.0.0.1:9093/-/reload", "POST")
+    code, body = http(f"http://{OBS_ADDR}:9093/-/reload", "POST")
     return code == 200, f"alertmanager reload HTTP {code} {body[:200]}"
 
 
@@ -81,7 +81,7 @@ def _loki_apply():
     rc, out = sh(["docker", "restart", "loki"], 120)
     if rc:
         return False, out[-400:]
-    return _wait_http("http://127.0.0.1:3100/ready", 120)
+    return _wait_http(f"http://{OBS_ADDR}:3100/ready", 120)
 
 
 def _promtail_apply():
@@ -139,14 +139,31 @@ def _write_inplace(path, text):
 
 def validate(kind, text):
     os.makedirs(STAGING, exist_ok=True)
-    cand = f"{STAGING}/{kind}.yml"
-    with open(cand, "w") as f:
-        f.write(text)
-    os.chmod(cand, 0o644)
-    rc, out = KINDS[kind]["validate"](cand)
+    fd, cand = tempfile.mkstemp(prefix=f"{kind}-", suffix=".yml", dir=STAGING)  # own file: requests can overlap
+    try:
+        with os.fdopen(fd, "w") as f:
+            f.write(text)
+        os.chmod(cand, 0o644)
+        rc, out = KINDS[kind]["validate"](cand)
+    finally:
+        os.unlink(cand)
     return rc == 0, out[-1500:]
 
 
+def _one_at_a_time(fn):
+    @functools.wraps(fn)
+    def wrap(*a, **k):
+        with _change_lock:
+            return fn(*a, **k)
+    return wrap
+
+
+@_one_at_a_time
+def reload(kind):
+    return KINDS[kind]["apply"]()
+
+
+@_one_at_a_time
 def set_config(kind, text, message):
     k = KINDS[kind]
     ok, vout = validate(kind, text)
@@ -175,17 +192,35 @@ def set_config(kind, text, message):
                  "commit": git("rev-parse", "--short", "HEAD")[1] if rc == 0 else gout[-200:]}
 
 
+def _previous_version(kind, rel):
+    """Hash of the version before the live one. A rollback commit stands for the version it restored, so a second
+    rollback goes one version further back instead of returning to the one just rolled back."""
+    rc, out = git("log", "--format=%h %s", "--", rel)
+    if rc or not out:
+        return None
+    log = [line.partition(" ")[::2] for line in out.splitlines()]
+    blob = lambda h: git("rev-parse", f"{h}:{rel}")[1]  # noqa: E731
+    i = 0
+    while m := re.fullmatch(rf"{kind}: rollback to ([0-9a-f]+)", log[i][1]):
+        restored = next((n for n in range(i + 1, len(log)) if log[n][0] == m[1]), None)
+        if restored is None or blob(log[restored][0]) != blob(log[i][0]):
+            break
+        i = restored
+    return log[i + 1][0] if i + 1 < len(log) else None
+
+
+@_one_at_a_time
 def rollback(kind):
     rel = os.path.relpath(KINDS[kind]["path"], STACK)
-    rc, out = git("log", "--format=%h", "-n", "2", "--", rel)
-    hashes = out.split()
-    if rc or len(hashes) < 2:
+    target = _previous_version(kind, rel)
+    if not target:
         return 409, {"ok": False, "detail": f"no previous committed version of {rel}"}
-    rc, text = git("show", f"{hashes[1]}:{rel}")
-    if rc:
-        return 500, {"ok": False, "detail": text[-300:]}
-    code, res = set_config(kind, text + ("\n" if not text.endswith("\n") else ""), f"rollback to {hashes[1]}")
-    res["restored_from"] = hashes[1]
+    # Not through sh(): it strips the text, and leading spaces matter in YAML.
+    p = subprocess.run(["git", "-C", STACK, "show", f"{target}:{rel}"], capture_output=True, text=True, timeout=30)
+    if p.returncode:
+        return 500, {"ok": False, "detail": p.stderr[-300:]}
+    code, res = set_config(kind, p.stdout, f"rollback to {target}")
+    res["restored_from"] = target
     return code, res
 
 
@@ -196,6 +231,7 @@ def history(kind, n=10):
 
 
 # ---------------------------------------------------------------- generic ops
+@_one_at_a_time
 def restart(name):
     if MODE == "mon" and name in CONTAINERS:
         rc, out = sh(["docker", "restart", name], 120)
@@ -211,6 +247,19 @@ def restart(name):
     return False, f"unknown name {name}; allowed: {sorted((CONTAINERS | SERVICES_MON) if MODE == 'mon' else SERVICES_WAZUH)}"
 
 
+def _grep(pattern, rows):
+    """Case-insensitive regex filter in a child process, so a slow pattern is killed instead of blocking the sidecar."""
+    code = "import re,sys; rx=re.compile(sys.argv[1],re.I); print(*filter(rx.search,sys.stdin.read().split('\\n')),sep='\\n')"
+    try:
+        p = subprocess.run([sys.executable, "-I", "-c", code, pattern], input="\n".join(rows), capture_output=True,
+                           text=True, timeout=GREP_TIMEOUT)
+    except subprocess.TimeoutExpired:
+        raise ValueError(f"grep pattern took longer than {GREP_TIMEOUT} s; use a simpler one") from None
+    if p.returncode:
+        raise ValueError(f"bad grep pattern: {p.stderr.strip().splitlines()[-1][:200]}")
+    return p.stdout.splitlines()
+
+
 def logs(name, lines=50, grep=""):
     lines = max(1, min(int(lines), 500))
     if MODE == "mon" and name in CONTAINERS:
@@ -223,8 +272,7 @@ def logs(name, lines=50, grep=""):
         return None
     rows = out.splitlines()
     if grep:
-        rx = re.compile(grep, re.I)
-        rows = [r for r in rows if rx.search(r)]
+        rows = _grep(grep, rows)
     return "\n".join(r[:400] for r in rows[-lines:])[-MAX_OUT:]
 
 
@@ -309,7 +357,10 @@ class H(BaseHTTPRequestHandler):
             if parts == ["status"] and method == "GET":
                 return self._send(200, status())
             if len(parts) == 2 and parts[0] == "logs" and method == "GET":
-                out = logs(parts[1], q.get("lines", 50), q.get("grep", ""))
+                try:
+                    out = logs(parts[1], q.get("lines", 50), q.get("grep", ""))
+                except ValueError as e:
+                    return self._send(400, {"error": str(e)})
                 return self._send(404, {"error": "unknown log source"}) if out is None else self._send(200, out)
             if len(parts) == 2 and parts[0] == "restart" and method == "POST":
                 ok, msg = restart(parts[1])
@@ -338,7 +389,7 @@ class H(BaseHTTPRequestHandler):
                     code, res = rollback(kind)
                     return self._send(code, res)
                 if method == "POST" and sub == "reload":
-                    ok, out = KINDS[kind]["apply"]()
+                    ok, out = reload(kind)
                     return self._send(200 if ok else 500, {"ok": ok, "detail": out})
             return self._send(404, {"error": "no such endpoint"})
         except Exception as e:  # noqa: BLE001

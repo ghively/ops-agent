@@ -64,7 +64,7 @@ Sources: `agent/`, `ui/`, `obs-operator/`.
 
 ### Tool arguments
 
-#### `kb_search`  (agent/app.py:74)
+#### `kb_search`  (agent/app.py:80)
 
 Search the knowledge base. Returns up to 6 matching page paths with a snippet.
 
@@ -72,7 +72,7 @@ Search the knowledge base. Returns up to 6 matching page paths with a snippet.
 |---|---|---|---|
 | `query` | str | required | 3-6 keywords describing what you are looking for. |
 
-#### `kb_read`  (agent/app.py:104)
+#### `kb_read`  (agent/app.py:110)
 
 Read one knowledge base page by its path (as returned by kb_search).
 
@@ -80,7 +80,7 @@ Read one knowledge base page by its path (as returned by kb_search).
 |---|---|---|---|
 | `path` | str | required | page path, for example "03-Operations/Runbook - Restore.md". |
 
-#### `service_status`  (agent/app.py:119)
+#### `service_status`  (agent/app.py:125)
 
 Check whether the platform's services answer their health endpoints right now (read-only).
 
@@ -88,7 +88,7 @@ Check whether the platform's services answer their health endpoints right now (r
 |---|---|---|---|
 | `service` | str | 'all' | one service name, or "all". |
 
-#### `approval_selftest`  (agent/app.py:295)
+#### `approval_selftest`  (agent/app.py:301)
 
 Harmless test of the approval card (needs approval): changes nothing, only answers 'approved ok'.
 
@@ -455,23 +455,23 @@ Identity order (`user_of`): bearer token from `AGENT_USERS` -> `Tailscale-User-L
 
 | Method | Path | Handler | Params | Auth | Notes |
 |---|---|---|---|---|---|
-| GET | `/` | `page` (app.py:417) |  | none | classic single-page chat (HTML) |
-| POST | `/agui` | `PerUserAgents (ag-ui-strands)` (app.py:402) | RunAgentInput (AG-UI) | identity via agui_identity; guests get GUEST_TOOLS only | AG-UI stream: text, tool steps, approval interrupts |
-| POST | `/alerts/webhook` | `alerts_webhook` (app.py:498) |  | Bearer ALERT_WEBHOOK_TOKEN | Alertmanager webhook receiver (stores alerts for the inbox) |
-| POST | `/chat` | `chat` (app.py:527) | body | identity resolved; guests get no stored conversation | classic chat turn (read-only tools; guests: GUEST_TOOLS); body {message, session?} |
-| GET | `/health` | `health` (app.py:412) |  | none | liveness + model route name |
-| GET | `/history` | `history` (app.py:510) |  | identity resolved; guests get no stored conversation | the caller's past classic-chat sessions |
-| GET | `/panel/alerts` | `panel_alerts` (app.py:442) |  | 403 for guests (needs token / Tailscale / LAN identity) | alert inbox: Alertmanager/Grafana firing + Wazuh + webhook history + checks |
-| GET | `/panel/audit` | `panel_audit` (app.py:473) |  | 403 for guests (needs token / Tailscale / LAN identity) | approval audit log (decision, result, undo hint) |
-| GET | `/panel/chart` | `panel_chart` (app.py:488) | query, minutes, step | 403 for guests (needs token / Tailscale / LAN identity) | PromQL range query as chart JSON |
-| GET | `/panel/checks` | `panel_checks` (app.py:447) |  | 403 for guests (needs token / Tailscale / LAN identity) | last results of the scheduled checks |
-| POST | `/panel/checks/run` | `panel_checks_run` (app.py:452) |  | 403 for guests (needs token / Tailscale / LAN identity) | run all scheduled checks now |
-| GET | `/panel/map` | `panel_map` (app.py:478) |  | 403 for guests (needs token / Tailscale / LAN identity) | service map nodes/edges with live probe results (15 s cache) |
-| POST | `/panel/silence` | `panel_silence` (app.py:465) | body | 403 for guests (needs token / Tailscale / LAN identity) | Retired: the panel's Silence button no longer posts a silence. It asks the assistant, which calls |
-| POST | `/panel/slash` | `panel_slash` (app.py:493) | body | 403 for guests (needs token / Tailscale / LAN identity) | slash commands answered without the model |
-| GET | `/panel/spend` | `panel_spend` (app.py:483) |  | 403 for guests (needs token / Tailscale / LAN identity) | LiteLLM virtual-key spend vs budget (/key/info) |
-| GET | `/status` | `status` (app.py:422) |  | none | probe every SERVICES_JSON URL |
-| GET | `/whoami` | `whoami` (app.py:406) |  | identity resolved (guest allowed) | identity the agent resolved for this request |
+| GET | `/` | `page` (app.py:423) |  | none | classic single-page chat (HTML) |
+| POST | `/agui` | `PerUserAgents (ag-ui-strands)` (app.py:408) | RunAgentInput (AG-UI) | identity via agui_identity; guests get GUEST_TOOLS only | AG-UI stream: text, tool steps, approval interrupts |
+| POST | `/alerts/webhook` | `alerts_webhook` (app.py:504) |  | Bearer ALERT_WEBHOOK_TOKEN | Alertmanager webhook receiver (stores alerts for the inbox) |
+| POST | `/chat` | `chat` (app.py:533) | body | identity resolved; guests get no stored conversation | classic chat turn (read-only tools; guests: GUEST_TOOLS); body {message, session?} |
+| GET | `/health` | `health` (app.py:418) |  | none | liveness + model route name |
+| GET | `/history` | `history` (app.py:516) |  | identity resolved; guests get no stored conversation | the caller's past classic-chat sessions |
+| GET | `/panel/alerts` | `panel_alerts` (app.py:448) |  | 403 for guests (needs token / Tailscale / LAN identity) | alert inbox: Alertmanager/Grafana firing + Wazuh + webhook history + checks |
+| GET | `/panel/audit` | `panel_audit` (app.py:479) |  | 403 for guests (needs token / Tailscale / LAN identity) | approval audit log (decision, result, undo hint) |
+| GET | `/panel/chart` | `panel_chart` (app.py:494) | query, minutes, step | 403 for guests (needs token / Tailscale / LAN identity) | PromQL range query as chart JSON |
+| GET | `/panel/checks` | `panel_checks` (app.py:453) |  | 403 for guests (needs token / Tailscale / LAN identity) | last results of the scheduled checks |
+| POST | `/panel/checks/run` | `panel_checks_run` (app.py:458) |  | 403 for guests (needs token / Tailscale / LAN identity) | run all scheduled checks now |
+| GET | `/panel/map` | `panel_map` (app.py:484) |  | 403 for guests (needs token / Tailscale / LAN identity) | service map nodes/edges with live probe results (15 s cache) |
+| POST | `/panel/silence` | `panel_silence` (app.py:471) | body | 403 for guests (needs token / Tailscale / LAN identity) | Retired: the panel's Silence button no longer posts a silence. It asks the assistant, which calls |
+| POST | `/panel/slash` | `panel_slash` (app.py:499) | body | 403 for guests (needs token / Tailscale / LAN identity) | slash commands answered without the model |
+| GET | `/panel/spend` | `panel_spend` (app.py:489) |  | 403 for guests (needs token / Tailscale / LAN identity) | LiteLLM virtual-key spend vs budget (/key/info) |
+| GET | `/status` | `status` (app.py:428) |  | none | probe every SERVICES_JSON URL |
+| GET | `/whoami` | `whoami` (app.py:412) |  | identity resolved (guest allowed) | identity the agent resolved for this request |
 
 ### UI proxy allowlist (`ui/apps/app/src/app/api/agent/[...path]/route.ts`)
 
@@ -510,17 +510,17 @@ stdlib HTTP server, `BIND`:`PORT` (default 127.0.0.1:9111). Every path except `/
 
 | Method | Path | Auth | What | Code condition |
 |---|---|---|---|---|
-| GET | `/health` | no auth | liveness: {ok, mode} | `parts == ['health']` (line 299) |
-| GET | `/status` | Bearer | container + systemd service states | `parts == ['status'] and method == 'GET'` (line 306) |
-| GET | `/logs/{name}?lines=&grep=` | Bearer | tail docker/journal/ossec.log for an allowlisted name | `len(parts) == 2 and parts[0] == 'logs' and (method == 'GET')` (line 308) |
-| POST | `/restart/{name}` | Bearer | restart an allowlisted container/service | `len(parts) == 2 and parts[0] == 'restart' and (method == 'POST')` (line 311) |
-| GET | `/wazuh/alerts?minutes=&min_level=&agent=&text=&limit=` | Bearer (MODE=wazuh) | recent alerts from the local Wazuh indexer, read-only | `MODE == 'wazuh' and parts == ['wazuh', 'alerts'] and (method == 'GET')` (line 314) |
-| GET | `/config/{kind}` | Bearer (MODE=mon) | current file content | `method == 'GET' and sub == ''` (line 321) |
-| GET | `/config/{kind}/history?n=` | Bearer (MODE=mon) | git log of that file | `method == 'GET' and sub == 'history'` (line 324) |
-| POST | `/config/{kind}/validate` | Bearer (MODE=mon) | validate a candidate body (promtool/amtool/loki/promtail) | `method == 'POST' and sub == 'validate'` (line 326) |
-| PUT | `/config/{kind}?message=` | Bearer (MODE=mon) | validate, back up, write, apply, verify, git-commit; auto-rollback on failure | `method == 'PUT' and sub == ''` (line 329) |
-| POST | `/config/{kind}/rollback` | Bearer (MODE=mon) | restore previous committed version and apply | `method == 'POST' and sub == 'rollback'` (line 334) |
-| POST | `/config/{kind}/reload` | Bearer (MODE=mon) | re-apply (reload/restart) | `method == 'POST' and sub == 'reload'` (line 337) |
+| GET | `/health` | no auth | liveness: {ok, mode} | `parts == ['health']` (line 350) |
+| GET | `/status` | Bearer | container + systemd service states | `parts == ['status'] and method == 'GET'` (line 357) |
+| GET | `/logs/{name}?lines=&grep=` | Bearer | tail docker/journal/ossec.log for an allowlisted name | `len(parts) == 2 and parts[0] == 'logs' and (method == 'GET')` (line 359) |
+| POST | `/restart/{name}` | Bearer | restart an allowlisted container/service | `len(parts) == 2 and parts[0] == 'restart' and (method == 'POST')` (line 365) |
+| GET | `/wazuh/alerts?minutes=&min_level=&agent=&text=&limit=` | Bearer (MODE=wazuh) | recent alerts from the local Wazuh indexer, read-only | `MODE == 'wazuh' and parts == ['wazuh', 'alerts'] and (method == 'GET')` (line 368) |
+| GET | `/config/{kind}` | Bearer (MODE=mon) | current file content | `method == 'GET' and sub == ''` (line 375) |
+| GET | `/config/{kind}/history?n=` | Bearer (MODE=mon) | git log of that file | `method == 'GET' and sub == 'history'` (line 378) |
+| POST | `/config/{kind}/validate` | Bearer (MODE=mon) | validate a candidate body (promtool/amtool/loki/promtail) | `method == 'POST' and sub == 'validate'` (line 380) |
+| PUT | `/config/{kind}?message=` | Bearer (MODE=mon) | validate, back up, write, apply, verify, git-commit; auto-rollback on failure | `method == 'PUT' and sub == ''` (line 383) |
+| POST | `/config/{kind}/rollback` | Bearer (MODE=mon) | restore previous committed version and apply | `method == 'POST' and sub == 'rollback'` (line 388) |
+| POST | `/config/{kind}/reload` | Bearer (MODE=mon) | re-apply (reload/restart) | `method == 'POST' and sub == 'reload'` (line 391) |
 
 Config kinds (MODE=mon): `prometheus` -> `/opt/stack/prometheus.yml`, `rules` -> `/opt/stack/rules/ops.yml`, `alertmanager` -> `/opt/stack/alertmanager/alertmanager.yml`, `loki` -> `/opt/stack/loki-config.yml`, `promtail` -> `/opt/stack/promtail-config.yml`.
 Restart/log allowlist: containers ['alertmanager', 'grafana', 'loki', 'prometheus']; mon services ['node-exporter', 'obs-operator', 'promtail']; wazuh services ['filebeat', 'node-exporter', 'obs-operator', 'wazuh-dashboard', 'wazuh-indexer', 'wazuh-manager'].
@@ -532,18 +532,18 @@ Full descriptions and examples: `config/agent/agent.env.example`, `config/agent/
 | Variable | Read at |
 |---|---|
 | `AGENT_LAN_IP` | agent/panels.py:26 |
-| `AGENT_MAX_TOKENS` | agent/app.py:163 |
-| `AGENT_MODEL` | agent/app.py:42 |
-| `AGENT_MODEL_PARAMS_JSON` | agent/app.py:165 |
+| `AGENT_MAX_TOKENS` | agent/app.py:169 |
+| `AGENT_MODEL` | agent/app.py:48 |
+| `AGENT_MODEL_PARAMS_JSON` | agent/app.py:171 |
 | `AGENT_NODE_ID` | agent/panels.py:271 |
-| `AGENT_USERS` | agent/app.py:44 |
+| `AGENT_USERS` | agent/app.py:50 |
 | `ALERTMANAGER_URL` | agent/ops_tools.py:22 |
 | `ALERT_WEBHOOK_TOKEN` | agent/panels.py:236 |
 | `ASSISTANT_NAME` | agent/panels.py:21 |
 | `BACKUP_LOKI_SELECTOR` | agent/panels.py:28 |
 | `BACKUP_NOTE` | agent/panels.py:30 |
 | `BACKUP_RUNBOOK_PATH` | agent/panels.py:29 |
-| `BIND` | obs-operator/obs_operator.py:17 |
+| `BIND` | obs-operator/obs_operator.py:20 |
 | `CHART_FENCE` | agent/ops_tools.py:29 |
 | `GRAFANA_ADMIN_PASSWORD` | agent/ops_tools.py:359 |
 | `GRAFANA_ADMIN_USER` | agent/ops_tools.py:359 |
@@ -552,34 +552,35 @@ Full descriptions and examples: `config/agent/agent.env.example`, `config/agent/
 | `GRAFANA_TOKEN` | agent/ops_tools.py:362 |
 | `GRAFANA_URL` | agent/ops_tools.py:23 |
 | `GRAFANA_USER_EMAIL_DOMAIN` | agent/ops_tools.py:28 |
-| `INDEXER_CA` | obs-operator/obs_operator.py:243 |
-| `INDEXER_PASSWORD` | obs-operator/obs_operator.py:245 |
-| `INDEXER_USER` | obs-operator/obs_operator.py:245 |
+| `INDEXER_CA` | obs-operator/obs_operator.py:294 |
+| `INDEXER_PASSWORD` | obs-operator/obs_operator.py:296 |
+| `INDEXER_USER` | obs-operator/obs_operator.py:296 |
 | `KB_HOST_TAG` | agent/kb_save.py:17 |
 | `KB_RUNS_SPACE` | agent/kb_save.py:15 |
 | `KB_SOURCE_TAG` | agent/kb_save.py:16 |
-| `KIWI_KEY` | agent/app.py:39 |
+| `KIWI_KEY` | agent/app.py:45 |
 | `KIWI_PUBLIC_URL` | agent/panels.py:24 |
 | `KIWI_RUNS_KEY` | agent/kb_save.py:14 |
-| `KIWI_URL` | agent/app.py:38, agent/kb_save.py:13 |
-| `LAN_AUTO_USER` | agent/app.py:215 |
-| `LITELLM_KEY` | agent/app.py:41 |
-| `LITELLM_URL` | agent/app.py:40 |
+| `KIWI_URL` | agent/app.py:44, agent/kb_save.py:13 |
+| `LAN_AUTO_USER` | agent/app.py:221 |
+| `LITELLM_KEY` | agent/app.py:47 |
+| `LITELLM_URL` | agent/app.py:46 |
 | `LOKI_URL` | agent/ops_tools.py:21 |
 | `MLWIKI_URL` | agent/ops_tools.py:27 |
 | `MODE` | obs-operator/obs_operator.py:15 |
 | `NEXT_PUBLIC_KIWI_URL` | ui/apps/app/src/lib/oa-api.ts:47 |
 | `OA_AGENT_URL` | ui/apps/app/src/lib/copilotkit-runtime-options.ts:7 |
-| `OA_APPROVAL_SELFTEST` | agent/app.py:291 |
+| `OA_APPROVAL_SELFTEST` | agent/app.py:297 |
+| `OBS_BIND` | obs-operator/obs_operator.py:23 |
 | `OBS_OPERATOR_TOKEN` | agent/ops_tools.py:132, agent/ops_tools.py:156, agent/ops_tools.py:172, obs-operator/obs_operator.py:16 |
 | `OBS_OPERATOR_URL` | agent/ops_tools.py:24 |
-| `PORT` | obs-operator/obs_operator.py:18 |
+| `PORT` | obs-operator/obs_operator.py:21 |
 | `PROM_URL` | agent/ops_tools.py:20 |
-| `SERVICES_JSON` | agent/app.py:45 |
+| `SERVICES_JSON` | agent/app.py:51 |
 | `SERVICE_MAP_EDGES_JSON` | agent/panels.py:269, agent/panels.py:270 |
 | `SERVICE_MAP_FILE` | agent/panels.py:250 |
 | `SERVICE_MAP_JSON` | agent/panels.py:250 |
-| `SESSION_DIR` | agent/app.py:43, agent/panels.py:20 |
+| `SESSION_DIR` | agent/app.py:49, agent/panels.py:20 |
 | `STATUS_DIR` | agent/checks.py:30 |
 | `TAILSCALE_SERVE_HOSTS` | ui/apps/app/src/lib/copilotkit-runtime-options.ts:21 |
 | `TLS_ENDPOINTS` | agent/checks.py:31 |

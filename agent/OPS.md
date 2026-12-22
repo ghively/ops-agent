@@ -92,10 +92,12 @@ default returns three compact wrappers. Their names collide (`mlwiki_*`), so use
 | `GET /config/{kind}` · `GET /config/{kind}/history?n=10` | file content · git log for that file |
 | `POST /config/{kind}/validate` (body = YAML) | promtool / amtool / `loki -verify-config` / `promtail -check-syntax`, in throwaway containers |
 | `PUT /config/{kind}?message=` (body = full YAML) | validate → backup to `/opt/stack/backups/` → write in place (same inode, so single-file bind mounts see it) → reload/restart → verify → `git commit`; on failure restore old content + re-apply (`auto_rollback`) |
-| `POST /config/{kind}/rollback` | re-apply the previous git version of that file through the same pipeline |
-| `POST /config/{kind}/reload` | Prometheus/Alertmanager `/-/reload` (Prometheus checks `prometheus_config_last_reload_successful`); Loki = container restart + `/ready`; promtail = systemctl restart + `/ready` |
+| `POST /config/{kind}/rollback` | re-apply the previous git version of that file through the same pipeline; a second rollback goes one version further back |
+| `POST /config/{kind}/reload` | Prometheus/Alertmanager `/-/reload` (at `OBS_BIND`; the answer to the reload request decides: 200 = live, anything else = failed); Loki = container restart + `/ready`; promtail = systemctl restart + `/ready` |
 | `POST /restart/{name}` | allowlist: prometheus, loki, grafana, alertmanager (docker); promtail, node-exporter, obs-operator (systemd) |
-| `GET /logs/{name}?lines=&grep=` | docker logs / journalctl |
+| `GET /logs/{name}?lines=&grep=` | docker logs / journalctl; `grep` is a case-insensitive regex, stopped after 2 s |
+
+Changes, reloads and restarts run one at a time, so overlapping requests wait for each other.
 
 `obs-operator/stack/deploy.sh` is a one-off bootstrap that turns an existing `/opt/stack` compose directory into a
 git repo, adds Alertmanager and a rules directory, and installs the sidecar. Read it before running it: it assumes
