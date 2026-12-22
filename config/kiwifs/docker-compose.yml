@@ -16,6 +16,9 @@ services:
       OLLAMA_KEEP_ALIVE: "24h"
     volumes:
       - ollama_data:/root/.ollama
+    networks:
+      default:
+        aliases: [ollama-embed]   # config.toml uses this name; deploy/compose/ has a second Ollama called ollama
 
   events:    # optional: records KiwiFS webhooks + SSE events as JSONL in runs/ (uses the admin key)
     profiles: ["events"]

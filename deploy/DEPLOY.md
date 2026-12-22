@@ -36,7 +36,8 @@ Checkout:
 git clone https://github.com/<you>/ops-agent.git && cd ops-agent
 ```
 
-Pick addresses now (DHCP reservations). This guide uses:
+Pick addresses now (DHCP reservations). Each compose file publishes its ports on one address, `127.0.0.1` unless you set
+its `*_BIND`. The commands below use these example addresses; use `127.0.0.1` where you keep the default. This guide uses:
 
 | Role | Example |
 |---|---|
@@ -99,12 +100,12 @@ Verify:
 ```sh
 curl -s -o /dev/null -w '%{http_code}\n' http://10.0.0.20:3333/readyz                                     # 200
 set -a; . /srv/kiwifs/secrets/kiwi.env; set +a
-curl -s -o /dev/null -w 'read %{http_code}\n'  -H "Authorization: Bearer $OA_KIWI_AGENT" 'http://127.0.0.1:3333/api/kiwi/search?q=test'   # 200
+curl -s -o /dev/null -w 'read %{http_code}\n'  -H "Authorization: Bearer $OA_KIWI_AGENT" 'http://10.0.0.20:3333/api/kiwi/search?q=test'   # 200
 curl -s -o /dev/null -w 'write %{http_code}\n' -X PUT -H "Authorization: Bearer $OA_KIWI_AGENT" -H 'Content-Type: text/markdown' \
-  --data-binary x 'http://127.0.0.1:3333/api/kiwi/file?path=_scope-test.md'                               # 401/403 (read key cannot write)
+  --data-binary x 'http://10.0.0.20:3333/api/kiwi/file?path=_scope-test.md'                               # 401/403 (read key cannot write)
 curl -s -o /dev/null -w 'runs %{http_code}\n'  -X PUT -H "Authorization: Bearer $OA_KIWI_AGENT_RUNS" -H 'X-Kiwi-Space: runs' \
   -H 'Content-Type: text/markdown' --data-binary $'---\ntype: note\ntitle: t\nstatus: draft\n---\nx\n' \
-  'http://127.0.0.1:3333/api/kiwi/file?path=agent/notes/_scope-test.md'                                   # 200/201
+  'http://10.0.0.20:3333/api/kiwi/file?path=agent/notes/_scope-test.md'                                   # 200/201
 ```
 
 Load your knowledge pages into
@@ -143,7 +144,7 @@ curl -s http://10.0.0.23:4000/health/liveliness                                 
 set -a; . /srv/litellm/.env; set +a
 curl -s -H "Authorization: Bearer $LITELLM_MASTER_KEY" -H 'Content-Type: application/json' \
   -d '{"key_alias":"ops-agent","models":["agent-default","agent-strong","ops-reasoning"],"max_budget":10,"budget_duration":"1mo"}' \
-  http://127.0.0.1:4000/key/generate > /root/agent-key.json && chmod 600 /root/agent-key.json
+  http://10.0.0.23:4000/key/generate > /root/agent-key.json && chmod 600 /root/agent-key.json
 python3 -c 'import json;d=json.load(open("/root/agent-key.json"));print({k:d.get(k) for k in ("key_alias","models","max_budget","budget_duration")})'
 # the "key" field of /root/agent-key.json is the agent's LITELLM_KEY; move it into agent.env (step 5), then rm the file
 ```
@@ -155,10 +156,10 @@ Verify with the virtual key (prints HTTP codes only):
 ```sh
 K=$(python3 -c 'import json;print(json.load(open("/root/agent-key.json"))["key"])')
 curl -s -o /dev/null -w 'agent-default %{http_code}\n' -H "Authorization: Bearer $K" -H 'Content-Type: application/json' \
-  -d '{"model":"agent-default","messages":[{"role":"user","content":"pong?"}],"max_tokens":20}' http://127.0.0.1:4000/v1/chat/completions
+  -d '{"model":"agent-default","messages":[{"role":"user","content":"pong?"}],"max_tokens":20}' http://10.0.0.23:4000/v1/chat/completions
 curl -s -o /dev/null -w 'ops-fast %{http_code}\n' -H "Authorization: Bearer $K" -H 'Content-Type: application/json' \
-  -d '{"model":"ops-fast","messages":[{"role":"user","content":"x"}]}' http://127.0.0.1:4000/v1/chat/completions
-curl -s -o /dev/null -w 'key/info %{http_code}\n' -H "Authorization: Bearer $K" http://127.0.0.1:4000/key/info
+  -d '{"model":"ops-fast","messages":[{"role":"user","content":"x"}]}' http://10.0.0.23:4000/v1/chat/completions
+curl -s -o /dev/null -w 'key/info %{http_code}\n' -H "Authorization: Bearer $K" http://10.0.0.23:4000/key/info
 ```
 
 ## 3. Observability stack (Prometheus, Loki, Grafana, Alertmanager)
@@ -177,11 +178,15 @@ sudo cp ~/ops-agent/config/obs/alertmanager.yml alertmanager/alertmanager.yml &&
 sudo cp ~/ops-agent/config/obs/loki-config.yml ~/ops-agent/config/obs/promtail-config.yml .
 sudo sh -c 'umask 077; openssl rand -base64 24 > grafana_admin_pw.txt'          # Grafana 'admin' password (compose secret)
 echo OBS_BIND=10.0.0.10 | sudo tee .env   # this host's private address: the agent and remote promtails connect to it
+sudo sed -i 's|http://localhost:3100|http://10.0.0.10:3100|' promtail-config.yml    # Loki listens on OBS_BIND only
 ```
 
-The stack's ports bind to `OBS_BIND` (default `127.0.0.1`). Prometheus (`--web.enable-lifecycle`) and Alertmanager
-have no authentication: anyone who reaches 9090 or 9093 can reload Prometheus or create silences without the agent's
-approval card. Use a private address and firewall those ports to the agent host and the promtail hosts.
+The stack's ports bind to `OBS_BIND` (default `127.0.0.1`) and to nothing else, so everything that connects to them, on
+this host too, must use that address: the promtail config above and the sidecar's `OBS_BIND` in step 4a.
+
+Prometheus (`--web.enable-lifecycle`) and Alertmanager have no authentication: anyone who reaches 9090 or 9093 can
+reload Prometheus or create silences without the agent's approval card. Use a private address and firewall those ports
+to the agent host and the promtail hosts.
 
 **Credential: Alertmanager webhook token** (shared with the agent as `ALERT_WEBHOOK_TOKEN`):
 
@@ -226,7 +231,7 @@ Grafana setup (UI as `admin` with the password in `grafana_admin_pw.txt`, or API
 **Credentials: Grafana service account + server-admin user:**
 
 ```sh
-A="admin:$(sudo cat /opt/stack/grafana_admin_pw.txt)"; G=http://127.0.0.1:3000
+A="admin:$(sudo cat /opt/stack/grafana_admin_pw.txt)"; G=http://10.0.0.10:3000
 SA=$(curl -s -u "$A" -H 'Content-Type: application/json' -d '{"name":"ops-agent","role":"Admin"}' $G/api/serviceaccounts | python3 -c 'import json,sys;print(json.load(sys.stdin)["id"])')
 curl -s -u "$A" -H 'Content-Type: application/json' -d '{"name":"ops-agent-1"}' $G/api/serviceaccounts/$SA/tokens \
   | python3 -c 'import json,sys;print("GRAFANA_TOKEN="+json.load(sys.stdin)["key"])' | sudo sh -c 'umask 077; cat >> /root/ops.env.part'
@@ -251,7 +256,7 @@ user is used only for `/api/admin/users*` (create/delete/disable users), which s
 sudo mkdir -p /opt/obs-operator && sudo cp ~/ops-agent/obs-operator/obs_operator.py /opt/obs-operator/
 sudo cp ~/ops-agent/obs-operator/stack/obs-operator.service /etc/systemd/system/
 sudo install -m 600 ~/ops-agent/config/obs/obs-operator.mon.env.example /etc/obs-operator.env
-T=$(openssl rand -base64 32); sudo sed -i "s|^BIND=.*|BIND=10.0.0.10|; s|^OBS_OPERATOR_TOKEN=.*|OBS_OPERATOR_TOKEN=$T|" /etc/obs-operator.env
+T=$(openssl rand -base64 32); sudo sed -i "s|^BIND=.*|BIND=10.0.0.10|; s|^OBS_BIND=.*|OBS_BIND=10.0.0.10|; s|^OBS_OPERATOR_TOKEN=.*|OBS_OPERATOR_TOKEN=$T|" /etc/obs-operator.env
 printf 'OBS_OPERATOR_TOKEN=%s\n' "$T" | sudo sh -c 'umask 077; cat >> /root/ops.env.part'; unset T
 sudo systemctl daemon-reload && sudo systemctl enable --now obs-operator
 ```
@@ -366,7 +371,8 @@ cd deploy/compose && cp .env.example .env && sudoedit .env    # AGENT_ENV_DIR=$D
 #   AGENT_BIND / UI_BIND: 127.0.0.1 (default) when tailscale serve or the proxy runs on this host; this host's private
 #   address (10.0.0.25 below) when it, Alertmanager's webhook or the checks below come from another host
 docker compose up -d --build                                  # agent + ui
-# or with KiwiFS and LiteLLM on the same box:  docker compose --profile kb --profile llm up -d --build
+# or with KiwiFS and LiteLLM on the same box (steps for litellm.env and the internal URLs: README quick start):
+#   docker compose --profile kb --profile llm up -d --build
 ```
 
 **B. Workstation-driven deploy into an LXC/VM**: copy `config/site.example/` to `config/<site>/` and fill in
@@ -389,7 +395,7 @@ T="Authorization: Bearer <your AGENT_USERS token>"
 curl -s -H "$T" http://10.0.0.25:8080/panel/spend        # available=true, key_alias ops-agent, budget
 curl -s -H "$T" http://10.0.0.25:8080/panel/map | python3 -m json.tool | head -40
 sudo env D=$D sh -c '. "$D/ops.env"; curl -s -X POST -H "Authorization: Bearer $ALERT_WEBHOOK_TOKEN" -H "Content-Type: application/json" \
-  -d "{\"alerts\":[]}" http://127.0.0.1:8080/alerts/webhook'   # {"ok": true, "stored": 0}
+  -d "{\"alerts\":[]}" http://10.0.0.25:8080/alerts/webhook'   # {"ok": true, "stored": 0}
 curl -s -o /dev/null -w '%{http_code}\n' -X POST -H "Content-Type: application/json" -d '{}' http://10.0.0.25:8080/alerts/webhook   # 401
 curl -s -o /dev/null -w '%{http_code}\n' -X POST -H "$T" -d '{}' http://10.0.0.25:8080/panel/checks/run   # 415: POSTs must be JSON
 ```
@@ -398,7 +404,8 @@ Offline tests (no network, fake model) from a checkout with the Python deps inst
 `pip install -r agent/requirements.txt pytest httpx && pytest` (repo root; `agent/tests/`, also run in CI). They check
 that every tool that writes to a backend needs approval, that guests get only the knowledge-base and status tools,
 the approval round trip through `/agui` (also a native AG-UI resume is audited), that panels refuse guests, the panel
-Silence button's limits, JSON-only POSTs and the Tailscale login mapping.
+Silence button's limits, JSON-only POSTs, host names, the Tailscale login mapping, the obs-operator sidecar's logic and the
+generated egress rules.
 
 ## 6. UI
 
@@ -416,6 +423,8 @@ tailnet only) or `Caddyfile`. Identity rules and header notes: `deploy/exposure/
   IP too, and in compose `TAILSCALE_SERVE_HOSTS` (for a proxy on the same host: the compose network gateway, e.g.
   `172.31.0.1`); map each full tailnet login with `TAILSCALE_USER_MAP` (`alice@example.com=alice`; unmapped logins
   are guests);
+- if browsers use a public DNS name for the UI or the agent's port, list it in `ALLOWED_HOSTS` in the compose `.env`
+  (`*.ts.net`, `*.lan` and similar private names, and IP addresses need nothing);
 - set `GRAFANA_PUBLIC_URL` / `KIWI_PUBLIC_URL` to the URLs browsers use;
 - open the UI from a tailnet device: header shows your mapped user; Approve buttons are enabled.
 

@@ -3,6 +3,7 @@ name: observability
 # (--web.enable-lifecycle: POST /-/reload) and Alertmanager (silences, alerts) have no authentication: anyone who
 # reaches 9090 or 9093 can reload Prometheus or silence alerts without the agent's approval card. If the agent or
 # remote promtails run on other hosts, set OBS_BIND to this host's private address and firewall it to those hosts.
+# Then set the same OBS_BIND in /etc/obs-operator.env, and that address in promtail-config.yml (clients url).
 
 services:
   prometheus:

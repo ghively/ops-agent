@@ -15,7 +15,7 @@ worker_count = 1
 
 [search.vector.embedder]
 provider = "ollama"
-base_url = "http://ollama:11434"
+base_url = "http://ollama-embed:11434"  # network alias of the embedder in both compose files
 model = "nomic-embed-text"
 timeout = "180s"
 

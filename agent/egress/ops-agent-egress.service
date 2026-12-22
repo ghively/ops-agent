@@ -1,5 +1,5 @@
 [Unit]
-Description=Egress allowlists for the agent and UI containers (DOCKER-USER; values in /etc/default/ops-agent-egress)
+Description=Egress allowlists for the agent and UI containers (DOCKER-USER and INPUT; values in /etc/default/ops-agent-egress)
 After=docker.service
 Requires=docker.service
 PartOf=docker.service

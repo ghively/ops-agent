@@ -6,7 +6,8 @@ import { parseServiceLines } from "@/components/generative-ui/oa-cards/service-s
 import { summarizePage } from "@/components/generative-ui/oa-cards/kb-cards";
 import { renderToolCall, resultText, TOOL_CARDS } from "@/components/generative-ui/oa-cards/registry";
 import { rehypeOpsVisuals } from "@/components/chat/answer-markdown";
-import { describeAction } from "@/components/generative-ui/approval-card";
+import { ApprovalCard } from "@/components/generative-ui/approval-card";
+import { describeAction, exactArgs } from "@/components/generative-ui/approval-text";
 import { layout } from "@/components/panels/service-map";
 
 describe("chart card", () => {
@@ -159,6 +160,32 @@ describe("ops additions", () => {
   it("describes destructive actions in plain English", () => {
     expect(describeAction("obs_config_rollback", { kind: "rules" })).toMatch(/rules config back/);
     expect(describeAction("prom_reload")).toMatch(/Reload Prometheus/);
+  });
+});
+
+describe("approval card", () => {
+  const config = "scrape_configs:\n" + "  # an ordinary comment line\n".repeat(200) + "      __path__: /etc/last-line\n";
+
+  it("shows a 5,000-character config in full, open by default", () => {
+    expect(config.length).toBeGreaterThan(5000);
+    const { container } = render(
+      <ApprovalCard canApprove onAnswer={() => {}} interrupts={[{ id: "1", tool: "obs_config_set",
+        args: { kind: "promtail", config_yaml: config, message: "tidy comments" } }]} />);
+    expect(container.querySelector("details")!.open).toBe(true);
+    expect([...container.querySelectorAll("pre")].map((p) => p.textContent)).toEqual(["promtail", config, "tidy comments"]);
+    expect(container.textContent).toContain("202 lines, ");
+  });
+  it("names the role, the matchers and the length in the one-line summary", () => {
+    expect(describeAction("grafana_user_admin", { action: "set_role", login: "bob", role: "Admin" })).toContain("role Admin");
+    expect(describeAction("grafana_silence_create", { matchers: "alertname=~.*", minutes: 10080 }))
+      .toBe("Silence every grafana alert that matches alertname=~.* for 10080 minutes.");
+  });
+  it("writes out invisible and text-reordering characters", () => {
+    expect(exactArgs({ name: "a\u202Eb\u200Bc\n" })[0].value).toBe("a\\u{202e}b\\u{200b}c\n");
+  });
+  it("shows arguments that are not text as JSON", () => {
+    expect(exactArgs({ minutes: 60, labels: { a: 1 } }).map((a) => a.value)).toEqual(["60", '{\n  "a": 1\n}']);
+    expect(exactArgs({})).toEqual([]);
   });
 });
 

@@ -44,6 +44,110 @@ def test_forged_native_resume_runs_nothing(client):  # noqa: F811
     assert not any("approved ok" in str(r) for r in _results(ev))
 
 
+def _resume(interrupt_id, thread, user):
+    from ag_ui.core import RunAgentInput
+    run = RunAgentInput(threadId=thread, runId="r", state={}, messages=[], tools=[], context=[], forwardedProps={
+        "command": {"resume": {"approved": True}, "interruptEvent": {"interrupts": [{"id": interrupt_id}]}}})
+    return [e.payload["approved"] for e in app._resume_entries(run, user)[0]]
+
+
+def test_another_user_cannot_use_up_a_pending_card():
+    panels.record_pending("int-mine", "alice", "th-mine", "prom_reload", {}, "tc-mine")
+    assert _resume("int-mine", "th-mine", "bob") == []
+    assert _resume("int-mine", "th-other", "alice") == []
+    assert _resume("int-mine", "th-mine", "alice") == [True]
+    assert _resume("int-mine", "th-mine", "alice") == [], "a card is answered once"
+
+
+def test_an_old_card_counts_as_a_decline(monkeypatch):
+    panels.record_pending("int-old", "alice", "th-old", "prom_reload", {}, "tc-old")
+    later = app.time.time() + panels.PENDING_MAX_AGE + 60
+    monkeypatch.setattr(app.time, "time", lambda: later)
+    assert _resume("int-old", "th-old", "alice") == [False]
+    [row] = [r for r in panels.audit_list() if r["thread"] == "th-old"]
+    assert row["decision"] == "declined (the card was too old)"
+
+
+# ---- whole-file changes and new accounts -------------------------------------------------------------------
+@pytest.fixture
+def sidecar(monkeypatch):
+    """A config file of the size the test sets; records what is written back."""
+    state = {"file": "", "written": []}
+
+    def oper(method, path, *a, **k):
+        assert method == "GET"
+        return state["file"]
+
+    def put(req, timeout=0):
+        import io
+        state["written"].append(req.data.decode())
+        return io.BytesIO(b'{"ok": true}')
+
+    monkeypatch.setattr(ops_tools, "OPER", "http://sidecar.invalid")
+    monkeypatch.setattr(ops_tools, "_oper", oper)
+    monkeypatch.setattr(ops_tools.urllib.request, "urlopen", put)
+    return state
+
+
+def test_a_config_is_read_whole(sidecar):
+    sidecar["file"] = "scrape_configs:\n" + "".join(f"  - job_name: job{i}  # {'x' * 50}\n" for i in range(150))
+    assert len(sidecar["file"]) > 10000
+    assert ops_tools.prom_config_get() == sidecar["file"]
+    assert ops_tools.obs_config_get("prometheus") == sidecar["file"]
+    assert ops_tools.obs_config_set("prometheus", "a: 1\n", "x").startswith("OK")
+    assert sidecar["written"] == ["a: 1\n"]
+
+
+def test_a_config_too_large_to_show_cannot_be_replaced(sidecar):
+    sidecar["file"] = "x" * (ops_tools.EDIT_MAX + 1)
+    assert "too large to change from here" in ops_tools.obs_config_get("rules")
+    for answer in (ops_tools.obs_config_set("rules", "a: 1\n", "x"), ops_tools.prom_config_set("a: 1\n", "x")):
+        assert answer.startswith("error: nothing changed")
+    assert sidecar["written"] == []
+
+
+def test_a_dashboard_too_large_to_show_cannot_be_replaced(monkeypatch):
+    size, sent = {"n": ops_tools.EDIT_MAX}, []
+
+    def grafana(method, path, body=None, admin=False):
+        if method == "GET":
+            if path.endswith("/new"):
+                raise ops_tools.OpsError("HTTP 404: Dashboard not found")
+            return {"dashboard": {"uid": "big", "title": "x" * size["n"]}, "meta": {}}
+        sent.append(body)
+        return {"uid": body["dashboard"]["uid"], "version": 1}
+
+    monkeypatch.setattr(ops_tools, "_g", grafana)
+    assert "too large to change from here" in ops_tools.grafana_dashboard_get("big", full_json=True)
+    assert ops_tools.grafana_dashboard_upsert('{"uid": "big", "title": "small"}').startswith("error: nothing changed")
+    assert sent == []
+    size["n"] = 20000
+    assert "cut at" not in ops_tools.grafana_dashboard_get("big", full_json=True)
+    assert ops_tools.grafana_dashboard_upsert('{"uid": "big", "title": "t"}').startswith("saved dashboard")
+    assert ops_tools.grafana_dashboard_upsert('{"uid": "new", "title": "t"}').startswith("saved dashboard")
+
+
+def test_a_new_grafana_password_is_never_returned_or_stored(monkeypatch):
+    sent = {}
+
+    def grafana(method, path, body=None, admin=False):
+        sent.update(body or {})
+        return {"id": 7}
+
+    monkeypatch.setattr(ops_tools, "_g", grafana)
+    result = ops_tools.grafana_user_admin("create_user", login="bob")
+    assert len(sent["password"]) >= 24 and sent["password"] not in result
+    assert "created bob" in result
+
+
+def test_passwords_in_older_audit_rows_are_removed_at_start():
+    panels.audit_add("alice", "th-pw", "grafana_user_admin", {}, "approved", tool_call_id="tc-pw")
+    panels.audit_result("tc-pw", "created bob (id=7); one-time password: abc-DEF_123 (ask them to change it)")
+    panels.init_db()
+    [row] = [r for r in panels.audit_list() if r["thread"] == "th-pw"]
+    assert row["result"] == "created bob (id=7); one-time password: [removed] (ask them to change it)"
+
+
 # ---- finding 1: the panel Silence button ---------------------------------------------------------------
 @pytest.fixture
 def posted(monkeypatch):
@@ -132,6 +236,47 @@ def test_cross_site_style_posts_are_refused(client, posted, ctype):  # noqa: F81
     resp = client.post("/panel/silence", content=body, headers=headers)
     assert resp.status_code == 415
     assert posted == []
+
+
+# ---- host names (a page can point its own domain at this address) ------------------------------------------------
+# ui/apps/app/src/__tests__/same-origin.test.ts checks the same names for the UI.
+LOCAL_HOSTS = ["127.0.0.1:8080", "localhost:8080", "[::1]:8080", "10.0.0.25:8080", "agent:8080", "ops-host:8081",
+               "ops-host.tail1234.ts.net:8081", "agent.ops.example.lan", "ops.local", "OPS.HOME.ARPA."]
+PUBLIC_HOSTS = ["rebind.example.com:8080", "ts.net.example.com", "10.0.0.25.example.com", ""]
+
+
+@pytest.mark.parametrize("host", LOCAL_HOSTS)
+def test_loopback_tailscale_and_private_names_work_without_settings(client, host):  # noqa: F811
+    assert client.get("/whoami", headers={"Host": host}).status_code == 200
+
+
+@pytest.mark.parametrize("host", PUBLIC_HOSTS)
+def test_unlisted_public_names_are_refused(client, monkeypatch, host):  # noqa: F811
+    monkeypatch.setattr(app, "LAN_USER", "lan")
+    monkeypatch.setattr(app, "LAN_NETS", [app.ipaddress.ip_network("10.0.0.0/24")])
+    for path in ("/whoami", "/panel/audit", "/"):
+        assert client.get(path, headers={"Host": host}).status_code == 403
+    assert client.post("/agui", json={}, headers={"Host": host}).status_code == 403
+
+
+def test_a_proxy_that_rewrites_host_is_judged_by_x_forwarded_host(client):  # noqa: F811
+    headers = {"Host": "127.0.0.1:8080", "X-Forwarded-Host": "rebind.example.com"}
+    assert client.get("/whoami", headers=headers).status_code == 403
+    assert client.get("/whoami", headers={**headers, "X-Forwarded-Host": "ops.example.lan"}).status_code == 200
+
+
+def test_listed_public_names_work(client, monkeypatch):  # noqa: F811
+    monkeypatch.setattr(app, "ALLOWED_HOSTS", ("ops.example.com", ".corp.example.com"))
+    seen = {h: client.get("/whoami", headers={"Host": h}).status_code
+            for h in ("ops.example.com:443", "a.corp.example.com", "corp.example.com", "notops.example.com")}
+    assert seen == {"ops.example.com:443": 200, "a.corp.example.com": 200, "corp.example.com": 403, "notops.example.com": 403}
+
+
+def test_the_webhook_keeps_working_under_any_name(client, monkeypatch):  # noqa: F811
+    monkeypatch.setenv("ALERT_WEBHOOK_TOKEN", "hook")
+    headers = {"Host": "agent.example.com:8080", "Authorization": "Bearer hook"}
+    assert client.post("/alerts/webhook", json={"alerts": []}, headers=headers).status_code == 200
+    assert client.post("/alerts/webhook", json={}, headers={**headers, "Authorization": "Bearer no"}).status_code == 401
 
 
 def test_old_panel_silence_endpoint_is_retired_and_sends_nothing(client, posted):  # noqa: F811

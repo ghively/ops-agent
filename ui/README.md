@@ -12,7 +12,8 @@ Browser → Next.js (`ops-ui` container) → `/api/copilotkit` (CopilotKit runti
 `http://agent:8080/agui` inside the compose network.
 Panels call `/api/agent/<path>`: an allow-list proxy to the agent's model-free endpoints (`src/app/api/agent/[...path]/route.ts`).
 The browser never talks to the agent directly. Both POST routes refuse requests that are not JSON or not from this
-same origin (`src/lib/same-origin.ts`), so another web page cannot act with a visitor's network identity.
+same origin (`src/lib/same-origin.ts`), and every API route except `/api/health` refuses a public host name that is not in `ALLOWED_HOSTS`
+(`src/lib/allowed-host.ts`), so another web page cannot act with a visitor's network identity.
 
 ## Features
 - Streaming answers, live tool steps (`components/tool-rendering.tsx`; declined tools show "declined, nothing changed").
@@ -24,8 +25,8 @@ same origin (`src/lib/same-origin.ts`), so another web page cannot act with a vi
 - Charts from `prom_query` ranges re-run every 30 s while visible (the Live pill toggles it).
 - KB paths in answers link to `NEXT_PUBLIC_KIWI_URL/page/<path>` when that build argument is set.
 - Panels beside the chat (a drawer under 1100 px): **Alerts** (Alertmanager, Grafana, webhook, Wazuh level 7+;
-  Explain / Silence 1h (exact match, no approval card: the click is the decision; the agent caps it at 4 h and
-  audits it) / Open in Grafana), **Services** (live map from the agent's service map file; click = details +
+  Explain / Silence 1h (asks the assistant for an exact-match silence, which stops at the approval card) / Open in
+  Grafana), **Services** (live map from the agent's service map file; click = details +
   "Ask about it"), **Approvals** (audit log; Undo on the newest committed config change → approval-gated
   `obs_config_rollback`).
 - Header: the model that served the latest request (LiteLLM response header) and the agent's spend against its
@@ -45,7 +46,8 @@ same origin (`src/lib/same-origin.ts`), so another web page cannot act with a vi
 Write a component taking `ToolCardProps` (`{name, status, parameters, result}`) in `src/components/generative-ui/oa-cards/`
 and register it by tool name in `TOOL_CARDS` in `oa-cards/registry.tsx`. Unregistered tools fall back to a chart (if the
 result is chart-shaped) or the plain tool step. Use `resultText(result)` to unwrap ag-ui-strands' JSON-encoded results.
-For a new destructive tool, add a plain-English line to `WHAT` in `approval-card.tsx`.
+For a new destructive tool, add a plain-English line to `WHAT` in
+`approval-text.ts` (`agent/tests/test_approval_list.py` fails without one).
 
 ## Develop / build
 `pnpm install && pnpm --filter @repo/app dev` (needs `OA_AGENT_URL`). Checks (in `apps/app`): `pnpm exec vitest run`,

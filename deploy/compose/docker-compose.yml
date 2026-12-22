@@ -5,7 +5,7 @@
 #   cp ../../config/agent/ops.env.example ops.env
 #   cp ../../config/agent/services.yaml.example services.yaml   # service map (edit)
 #   docker compose up -d --build                                # agent + ui only (KiwiFS/LiteLLM elsewhere)
-#   docker compose --profile kb --profile llm up -d --build     # everything on this host
+#   docker compose --profile kb --profile llm up -d --build     # everything on this host (needs kiwi.env, litellm.env: README)
 # With the kb/llm profiles, point agent.env at the internal names: KIWI_URL=http://kiwifs:3333,
 # LITELLM_URL=http://litellm:4000/v1. Observability (Prometheus/Loki/Grafana/Alertmanager/Wazuh + obs-operator)
 # is deployed separately (deploy/DEPLOY.md step 3-4); without it those tools just return errors.
@@ -30,6 +30,7 @@ services:
       - ${AGENT_ENV_DIR:-.}/ops.env
     environment:
       OA_APPROVAL_SELFTEST: "${OA_APPROVAL_SELFTEST:-0}"
+      ALLOWED_HOSTS: ${ALLOWED_HOSTS:-}        # public DNS names browsers use for the UI or this port
       CHART_FENCE: chart                      # the UI renders ```chart fences
       STATUS_DIR: /status
       PYTHONDONTWRITEBYTECODE: "1"
@@ -67,6 +68,7 @@ services:
       OA_AGENT_URL: http://agent:8080
       # Host(s) running `tailscale serve`: only their requests may carry Tailscale identity (empty = never)
       TAILSCALE_SERVE_HOSTS: ${TAILSCALE_SERVE_HOSTS:-}
+      ALLOWED_HOSTS: ${ALLOWED_HOSTS:-}
     ports:
       - "${UI_BIND:-127.0.0.1}:${UI_PORT:-8090}:3000"
     depends_on:
@@ -113,7 +115,6 @@ services:
       - ${KIWI_DATA:-/srv/kiwifs}/joint:/data
       - ${KIWI_DATA:-/srv/kiwifs}/runs:/data-runs
     networks: [ops]
-    # In config.toml set [search.vector.embedder] base_url = "http://ollama-embed:11434" for this layout.
 
   # ---- optional: LiteLLM on this host (profile llm). Uses ../../config/litellm/config.yaml + litellm.env. -------
   litellm-db:

@@ -12,6 +12,7 @@
 #
 # Caddy on the same host as the compose stack (ports bound to 127.0.0.1 by default). From another host, set
 # UI_BIND / AGENT_BIND in the compose .env to a private address and proxy to that instead.
+# With public names instead of *.lan, list them in ALLOWED_HOSTS in the compose .env, or the UI and agent answer 403.
 ops.example.lan {
 	encode zstd gzip
 	request_header -Tailscale-User-Login

@@ -25,6 +25,7 @@ redirects so identity never follows one.
 | `TS_HEADER_PEERS` | agent.env | `10.0.0.2,172.31.0.20` |
 | `TRUSTED_PROXIES` | agent.env | `172.31.0.20,10.0.0.2` |
 | `TAILSCALE_USER_MAP` | agent.env | `alice@example.com=alice,bob@example.org=bob` |
+| `ALLOWED_HOSTS` | compose `.env` (UI and agent) | empty; `ops.example.com` when a public name is used |
 | `LAN_AUTO_NETS` / `LAN_AUTO_USER` | agent.env | empty (off); see the warning below |
 
 LAN auto sign-in makes everyone on `LAN_AUTO_NETS` a full user who can approve changes. Leave it off unless every
@@ -37,6 +38,12 @@ and `TRUSTED_PROXIES`. If it runs on another host, set `UI_BIND` / `AGENT_BIND` 
 
 The UI refuses state-changing requests (`POST /api/agent/...`, `POST /api/copilotkit`) that are not JSON or come from
 another origin (`ui/apps/app/src/lib/same-origin.ts`), so a web page cannot act with a visitor's network identity.
+
+Both services also check the host name in the request, so a page whose own domain is pointed at your address is refused
+(403). These always work: IP addresses, names without a dot (`localhost`, MagicDNS short names), `*.ts.net`, and private
+suffixes (`.lan`, `.local`, `.localdomain`, `.home`, `.home.arpa`, `.internal`, `.localhost`). If browsers reach the UI or
+the agent's port by a public DNS name, list it in `ALLOWED_HOSTS` in the compose `.env` (`ops.example.com,agent.example.com`;
+`.example.com` means every name below it). `POST /alerts/webhook` is not checked; it needs its own token.
 
 Options:
 

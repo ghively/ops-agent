@@ -1,9 +1,9 @@
 #!/bin/sh
 # End-to-end test of the deployed agent through its /chat API (same questions as the knowledge test).
-# Fresh identity per run (Tailscale-User-Login e2e-<epoch>) so answers come from tools, not an old session.
-# Run it on a TS_HEADER_PEERS host (the `tailscale serve` host): the agent honours Tailscale-User-Login only from
-# there or from the UI container. From any other peer the header is ignored and every run would share the LAN
-# user's session. OA_E2E_URL = the agent's URL as seen from that host (required). E.g.:
+# It sends an unmapped Tailscale-User-Login (e2e-<epoch>@test), which makes it a guest: read-only knowledge tools and no
+# stored conversation, so every run starts fresh. Run it on a TS_HEADER_PEERS host (the `tailscale serve` host); from any
+# other peer the header is ignored, and a LAN auto sign-in address would use that user's stored conversation.
+# OA_E2E_URL = the agent's URL as seen from that host (required). E.g.:
 #   cat agent/e2e.sh | ssh root@<serve-host> 'cat > /root/e2e.sh && OA_E2E_URL=http://<agent-lan-ip>:8080 sh /root/e2e.sh'
 # The questions below are examples: edit them (and the expected words) to match your own knowledge base.
 : "${OA_E2E_URL:?set OA_E2E_URL to the agent URL, e.g. http://10.0.0.25:8080}"
@@ -25,5 +25,5 @@ for tid, q, g1, g2 in T:
     if tid == "direct": p = p and not r["tools"] and "kiwifs" not in a
     ok += p
     print(f"[{'PASS' if p else 'FAIL'}] {tid} {r['seconds']}s tools={r['tools']}\n    {r['answer'][:260]!r}")
-print(f"SCORE {ok}/{len(T)} (session {who.split('@')[0]}; delete /data/sessions/session_{who.split('@')[0]} to clean up)")
+print(f"SCORE {ok}/{len(T)}")
 EOF

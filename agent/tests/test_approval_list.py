@@ -1,6 +1,7 @@
 """The approval list: every tool that changes something must stop for a human Approve, and guests must not get it."""
 import ast
 import json
+import re
 from pathlib import Path
 
 import pytest
@@ -68,6 +69,13 @@ def test_approval_behaviours_interrupt_every_gated_tool():
     behaviours = o.approval_tool_behaviors()
     assert set(behaviours) == o.DESTRUCTIVE
     assert all(b.interrupt_on_call for b in behaviours.values())
+
+
+def test_every_gated_tool_has_a_plain_english_line_on_the_card():
+    card = AGENT_DIR.parent / "ui/apps/app/src/components/generative-ui/approval-text.ts"
+    what = card.read_text().split("const WHAT", 1)[1].split("\n};", 1)[0]
+    described = set(re.findall(r"^  (\w+): \(", what, re.M))
+    assert o.DESTRUCTIVE - described == set()
 
 
 class _CallOnce(Model):

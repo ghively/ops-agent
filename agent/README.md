@@ -8,7 +8,8 @@ served with FastAPI. Front end: `../ui`. Ops tools: see `OPS.md`.
 Nothing site-specific is in the code: every address, user map and link comes from the environment
 (`config/agent/agent.env.example`, `ops.env.example`), the service map file (`config/agent/services.yaml.example`) and
 the compose variables. Required: `KIWI_URL`, `KIWI_KEY`, `LITELLM_URL`, `LITELLM_KEY` (the agent exits with a clear
-message without them); everything else is off when unset.
+message without them); everything else is off when unset. It also refuses to start while `AGENT_USERS` or
+`ALERT_WEBHOOK_TOKEN` still holds a `CHANGE_ME` placeholder; the obs-operator sidecar does the same for its token.
 
 | Container | Port | What |
 |---|---|---|
@@ -24,14 +25,15 @@ No login screen (`app.user_of`), in this order (all variables in agent.env; ever
 3. **LAN auto sign-in**: no token, no header and a real client address in `LAN_AUTO_NETS` → `LAN_AUTO_USER`;
 4. otherwise `guest` (also tailnet clients without a Tailscale header). Guests get only `kb_search`, `kb_read`,
    `service_status` and the MLWiki tools (`GUEST_TOOLS`: no logs, metrics, Wazuh alerts, configs or user lists), no
-   panels except `/status`, and no stored conversation.
+   panels except `/status`. Their `/chat` requests are not stored; a guest chat in the UI is stored under its own random
+   thread id, like any other.
 
 Real client address: the TCP peer, or, while the peer is a trusted proxy (`TRUSTED_PROXIES`: the UI container and the
 host running `tailscale serve` / a reverse proxy), the next `X-Forwarded-For` hop from the right. The UI runs
 `apps/app/ops-server.cjs` (wraps Next's standalone `server.js`), which stamps every request with its real TCP peer
 (`X-Oa-Peer`, client copies overwritten). The UI forwards `Tailscale-User-Login` and the incoming `X-Forwarded-For`
 only when that peer is a serve host (`TAILSCALE_SERVE_HOSTS` on the UI container; empty = never), and always appends
-the peer. `GET /whoami` returns `{user, client}`. The header and proxy rules have no automated tests; check them with
+the peer. `GET /whoami` returns `{user, client, token}` (`token`: a valid bearer token was sent). The header and proxy rules have no automated tests; check them with
 `/whoami` from each kind of client after you set them up.
 
 ## Model, knowledge, tools
@@ -47,15 +49,17 @@ the peer. `GET /whoami` returns `{user, client}`. The header and proxy rules hav
 - **Approval**: the DESTRUCTIVE tools (`ops_tools.DESTRUCTIVE`: 16 ops tools, including `grafana_silence_create`, plus
   `kb_save`) exist only on `POST /agui`, and only for signed-in users. Each has `ToolBehavior(interrupt_on_call=True)`:
   ag-ui-strands pauses the run before the tool runs; the agent forwards that as CopilotKit's `on_interrupt` event (the
-  Approve/Decline card); the next run resumes with `{approved: true|false}`. Decline = the tool is cancelled. Every
+  Approve/Decline card); the next run resumes with `{approved: true|false}`. Decline = the tool is cancelled. Only the
+  user who got the card can answer it, once; an approval on a card older than 24 hours counts as a decline. Every
   decision and its result go to the audit log.
-- `POST /chat` (classic page, e2e) has **read-only tools only**, and guests get only `GUEST_TOOLS` there too. Guests
-  get no stored conversation: each guest request starts fresh.
+- `POST /chat` (classic page, e2e) has **read-only tools only**, and guests get only `GUEST_TOOLS` there too. Each
+  guest request to it starts fresh. The page has a Sign in button for a token from `AGENT_USERS`.
 - Every approval is audited: `_resume_entries` builds the resume for both CopilotKit's `forwardedProps.command.resume`
   and a native AG-UI `resume`, checks each interrupt against the pending table (same user and thread) and writes the
   audit row; any resume entry it did not check is dropped.
 - Every POST needs `Content-Type: application/json` (415 otherwise), so a page on another site cannot drive the API
-  with a visitor's identity without a CORS preflight, which the agent never grants.
+  with a visitor's identity without a CORS preflight, which the agent never grants. Requests for a public host name that
+  is not in `ALLOWED_HOSTS` get 403 (details: `deploy/exposure/README.md`).
 - **Scheduled checks** (`checks.py`, asyncio loop in the agent, no model calls): optional backup / disk / KiwiFS
   coverage / off-box snapshots read from `STATUS_DIR` (hourly; you supply the files, shapes in `checks.py`) and TLS
   expiry of `TLS_ENDPOINTS` (daily). Results are deduped OK/WARN/FAIL items in sqlite, shown in the Alerts panel and
@@ -84,9 +88,12 @@ Silence button now sends the assistant an exact-match request, and `grafana_sile
   healthchecks, fixed IPs on the compose network.
 - Optional egress allowlist: `egress/ops-agent-egress.sh` (systemd `ops-agent-egress.service`, run after docker and by
   deploy.sh) puts an `OA-AGENT-EGRESS` chain in `DOCKER-USER` for the agent's IP: established traffic and the compose
-  subnet, then only TCP to the listed ip:ports; everything else is rejected. With `UI_IP` + `EGRESS_ALLOW_UI` an
-  `OA-UI-EGRESS` chain limits the UI to the agent's API (the CopilotKit runtime and `/api/agent` call the agent
-  server-side). The script is not covered by automated tests.
+  subnet, then only TCP to the listed ip:ports; everything else is rejected. An `OA-AGENT-HOST` chain in `INPUT` does the
+  same for the Docker host itself, so a service on that host (obs-operator, for example) must be listed too. With `UI_IP`
+  + `EGRESS_ALLOW_UI` the matching `OA-UI-*` chains limit the UI to the agent's API (the CopilotKit runtime and
+  `/api/agent` call the agent server-side). All rules are loaded at once: a bad entry makes the script fail and leaves the
+  old rules in place, which on a first run means no allowlist. `tests/test_egress.py` checks the generated rules, not
+  real container traffic.
 
 ## Deploy and test
 - Single host: `deploy/compose/` (see `deploy/DEPLOY.md`).
@@ -98,7 +105,7 @@ Silence button now sends the assistant an exact-match request, and `grafana_sile
 - `tests/` (`pytest` from the repo root, run in CI): offline, fake model, no network. The approval list (every tool
   that writes needs approval), guest limits, the approval bridge through `/agui` (decline → cancelled, approve → runs,
   audit rows, native AG-UI resumes audited too), panels refusing guests, the panel Silence button's limits, JSON-only
-  POSTs, and Tailscale login mapping.
+  POSTs, host names, Tailscale login mapping, start-up checks, the sidecar's logic and the generated egress rules.
 - `e2e.sh`: a few questions through `/chat` against a running deployment (edit them for your KB).
 - `test_ops_tools.py`: live smoke test of every ops tool against a running deployment (see its header; it makes real,
   reverted changes).

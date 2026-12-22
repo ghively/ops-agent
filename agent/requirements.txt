@@ -3,3 +3,7 @@ ag-ui-strands==1.1.0
 ag-ui-protocol==1.0.0
 fastapi==0.165.2
 uvicorn==0.55.0
+# Imported by the agent itself (service map, model client, TLS check); pinned to the versions the packages above resolve to.
+PyYAML==6.0.4
+httpx==0.29.0
+cryptography==51.0.1

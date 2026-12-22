@@ -31,7 +31,7 @@ Sources: `agent/`, `ui/`, `obs-operator/`.
 | `loki_labels` | read | yes | no | Loki HTTP API (LOKI_URL) | `/loki/api/v1/label/{}/values`, `/loki/api/v1/labels` | List Loki label names, or the values of one label, seen in the last 6 hours (read-only). |
 | `grafana_search` | read | yes | no | Grafana HTTP API (GRAFANA_URL; service-account token, or server-admin basic auth when admin=True) | `/api/search` | Find Grafana dashboards or folders by title (read-only). |
 | `grafana_dashboard_get` | read | yes | no | Grafana HTTP API (GRAFANA_URL; service-account token, or server-admin basic auth when admin=True) | `/api/dashboards/uid/{}` | Show one Grafana dashboard: its panels and their queries, or the full JSON (read-only). |
-| `grafana_dashboard_upsert` | **approval** | no | no | Grafana HTTP API (GRAFANA_URL; service-account token, or server-admin basic auth when admin=True) | `/api/dashboards/db` | Create or overwrite a Grafana dashboard from JSON (needs approval). |
+| `grafana_dashboard_upsert` | **approval** | no | no | Grafana HTTP API (GRAFANA_URL; service-account token, or server-admin basic auth when admin=True) | `/api/dashboards/db`, `/api/dashboards/uid/{}` | Create or overwrite a Grafana dashboard from JSON (needs approval). |
 | `grafana_dashboard_delete` | **approval** | no | no | Grafana HTTP API (GRAFANA_URL; service-account token, or server-admin basic auth when admin=True) | `/api/dashboards/uid/{}` | Delete a Grafana dashboard by uid (needs approval). |
 | `grafana_datasources_list` | read | yes | no | Grafana HTTP API (GRAFANA_URL; service-account token, or server-admin basic auth when admin=True) | `/api/datasources` | List Grafana data sources (name, uid, type, url, default) (read-only). |
 | `grafana_datasource_upsert` | **approval** | no | no | Grafana HTTP API (GRAFANA_URL; service-account token, or server-admin basic auth when admin=True) | `/api/datasources`, `/api/datasources/uid/{}` | Add a Grafana data source, or update it if the given uid exists (needs approval). |
@@ -64,7 +64,7 @@ Sources: `agent/`, `ui/`, `obs-operator/`.
 
 ### Tool arguments
 
-#### `kb_search`  (agent/app.py:74)
+#### `kb_search`  (agent/app.py:80)
 
 Search the knowledge base. Returns up to 6 matching page paths with a snippet.
 
@@ -72,7 +72,7 @@ Search the knowledge base. Returns up to 6 matching page paths with a snippet.
 |---|---|---|---|
 | `query` | str | required | 3-6 keywords describing what you are looking for. |
 
-#### `kb_read`  (agent/app.py:104)
+#### `kb_read`  (agent/app.py:110)
 
 Read one knowledge base page by its path (as returned by kb_search).
 
@@ -80,7 +80,7 @@ Read one knowledge base page by its path (as returned by kb_search).
 |---|---|---|---|
 | `path` | str | required | page path, for example "03-Operations/Runbook - Restore.md". |
 
-#### `service_status`  (agent/app.py:119)
+#### `service_status`  (agent/app.py:125)
 
 Check whether the platform's services answer their health endpoints right now (read-only).
 
@@ -88,7 +88,7 @@ Check whether the platform's services answer their health endpoints right now (r
 |---|---|---|---|
 | `service` | str | 'all' | one service name, or "all". |
 
-#### `approval_selftest`  (agent/app.py:295)
+#### `approval_selftest`  (agent/app.py:326)
 
 Harmless test of the approval card (needs approval): changes nothing, only answers 'approved ok'.
 
@@ -106,7 +106,7 @@ Save text to the knowledge base as a draft page in the agent's own `runs` space 
 | `body` | str | required | the Markdown text to save, unchanged. |
 | `kind` | str | 'note' | "lesson" (something learned), "runbook" (steps to do something) or "note" (anything else). |
 
-#### `prom_query`  (agent/ops_tools.py:189)
+#### `prom_query`  (agent/ops_tools.py:208)
 
 Run a PromQL query against Prometheus (read-only). range_minutes=0 gives the current value of each series. range_minutes>0 gives a time series and returns a line-chart JSON block (the UI draws it) plus a one-line summary.
 
@@ -116,31 +116,31 @@ Run a PromQL query against Prometheus (read-only). range_minutes=0 gives the cur
 | `range_minutes` | int | 0 | 0 for an instant query; otherwise how many minutes back to chart (max 10080). |
 | `step_seconds` | int | 0 | resolution for range queries; 0 picks about 60 points automatically. |
 
-#### `prom_targets`  (agent/ops_tools.py:235)
+#### `prom_targets`  (agent/ops_tools.py:254)
 
 List Prometheus scrape targets and whether each is up or down (read-only).
 
 _No arguments._
 
-#### `prom_alerts`  (agent/ops_tools.py:252)
+#### `prom_alerts`  (agent/ops_tools.py:271)
 
 List Prometheus alerts that are currently firing or pending (read-only).
 
 _No arguments._
 
-#### `prom_rules`  (agent/ops_tools.py:263)
+#### `prom_rules`  (agent/ops_tools.py:282)
 
 List Prometheus alerting/recording rules with their state and health (read-only). To change rules use obs_config_set(kind="rules").
 
 _No arguments._
 
-#### `prom_config_get`  (agent/ops_tools.py:280)
+#### `prom_config_get`  (agent/ops_tools.py:299)
 
 Show the current prometheus.yml (scrape jobs, targets, alerting) from the monitoring host (read-only).
 
 _No arguments._
 
-#### `prom_config_set`  (agent/ops_tools.py:287)
+#### `prom_config_set`  (agent/ops_tools.py:306)
 
 REPLACE prometheus.yml with new content (needs approval). The full file is validated with promtool, backed up, written, Prometheus is reloaded and checked; on failure the old file is restored automatically. Every change is a git commit on the monitoring host. Always prom_config_get first and send the complete edited file, never a fragment.
 
@@ -149,13 +149,13 @@ REPLACE prometheus.yml with new content (needs approval). The full file is valid
 | `config_yaml` | str | required | the complete new prometheus.yml text. |
 | `message` | str | required | short description of the change for the git log, e.g. "add scrape job for kiwifs". |
 
-#### `prom_reload`  (agent/ops_tools.py:302)
+#### `prom_reload`  (agent/ops_tools.py:321)
 
 Ask Prometheus to reload its config and rules from disk, then confirm the reload succeeded (needs approval).
 
 _No arguments._
 
-#### `loki_query`  (agent/ops_tools.py:310)
+#### `loki_query`  (agent/ops_tools.py:329)
 
 Search logs in Loki with LogQL, newest first (read-only).
 
@@ -165,7 +165,7 @@ Search logs in Loki with LogQL, newest first (read-only).
 | `minutes` | int | 60 | how far back to search (max 10080). |
 | `limit` | int | 30 | max log lines to return (max 100). |
 
-#### `loki_labels`  (agent/ops_tools.py:344)
+#### `loki_labels`  (agent/ops_tools.py:363)
 
 List Loki label names, or the values of one label, seen in the last 6 hours (read-only).
 
@@ -173,7 +173,7 @@ List Loki label names, or the values of one label, seen in the last 6 hours (rea
 |---|---|---|---|
 | `label` | str | '' | empty to list label names; or a label name such as "host", "unit", "job" to list its values. |
 
-#### `grafana_search`  (agent/ops_tools.py:379)
+#### `grafana_search`  (agent/ops_tools.py:398)
 
 Find Grafana dashboards or folders by title (read-only).
 
@@ -182,16 +182,16 @@ Find Grafana dashboards or folders by title (read-only).
 | `query` | str | '' | words in the title; empty lists all. |
 | `kind` | str | 'dashboard' | "dashboard" or "folder". |
 
-#### `grafana_dashboard_get`  (agent/ops_tools.py:396)
+#### `grafana_dashboard_get`  (agent/ops_tools.py:415)
 
 Show one Grafana dashboard: its panels and their queries, or the full JSON (read-only).
 
 | Arg | Type | Default | Meaning |
 |---|---|---|---|
 | `uid` | str | required | dashboard uid from grafana_search. |
-| `full_json` | bool | False | true to return the dashboard JSON (truncated to 12000 chars) for editing. |
+| `full_json` | bool | False | true to return the dashboard JSON for editing (cut, and not editable, above 60000 characters). |
 
-#### `grafana_dashboard_upsert`  (agent/ops_tools.py:423)
+#### `grafana_dashboard_upsert`  (agent/ops_tools.py:442)
 
 Create or overwrite a Grafana dashboard from JSON (needs approval).
 
@@ -201,7 +201,7 @@ Create or overwrite a Grafana dashboard from JSON (needs approval).
 | `folder_uid` | str | '' | target folder uid; empty = General. |
 | `message` | str | '' | version note shown in dashboard history. |
 
-#### `grafana_dashboard_delete`  (agent/ops_tools.py:445)
+#### `grafana_dashboard_delete`  (agent/ops_tools.py:472)
 
 Delete a Grafana dashboard by uid (needs approval).
 
@@ -209,13 +209,13 @@ Delete a Grafana dashboard by uid (needs approval).
 |---|---|---|---|
 | `uid` | str | required | dashboard uid from grafana_search. |
 
-#### `grafana_datasources_list`  (agent/ops_tools.py:457)
+#### `grafana_datasources_list`  (agent/ops_tools.py:484)
 
 List Grafana data sources (name, uid, type, url, default) (read-only).
 
 _No arguments._
 
-#### `grafana_datasource_upsert`  (agent/ops_tools.py:465)
+#### `grafana_datasource_upsert`  (agent/ops_tools.py:492)
 
 Add a Grafana data source, or update it if the given uid exists (needs approval).
 
@@ -223,7 +223,7 @@ Add a Grafana data source, or update it if the given uid exists (needs approval)
 |---|---|---|---|
 | `datasource_json` | str | required | JSON like {"name":"Prom2","type":"prometheus","url":"http://host:9090","access":"proxy"}; include "uid" to update an existing data source (unspecified fields are kept). |
 
-#### `grafana_datasource_delete`  (agent/ops_tools.py:490)
+#### `grafana_datasource_delete`  (agent/ops_tools.py:517)
 
 Delete a Grafana data source by uid (needs approval). Dashboards using it will break.
 
@@ -231,13 +231,13 @@ Delete a Grafana data source by uid (needs approval). Dashboards using it will b
 |---|---|---|---|
 | `uid` | str | required | data source uid from grafana_datasources_list. |
 
-#### `grafana_alert_rules_list`  (agent/ops_tools.py:502)
+#### `grafana_alert_rules_list`  (agent/ops_tools.py:529)
 
 List Grafana-managed alert rules (uid, title, folder, group, condition) and contact points (read-only).
 
 _No arguments._
 
-#### `grafana_alert_rule_upsert`  (agent/ops_tools.py:518)
+#### `grafana_alert_rule_upsert`  (agent/ops_tools.py:545)
 
 Create a Grafana alert rule, or replace it when its uid exists (needs approval). Uses the unified-alerting provisioning API; rules stay editable in the UI.
 
@@ -245,7 +245,7 @@ Create a Grafana alert rule, or replace it when its uid exists (needs approval).
 |---|---|---|---|
 | `rule_json` | str | required | provisioning rule JSON with title, ruleGroup, folderUID, condition, data[], for, labels, annotations; include "uid" to replace an existing rule. |
 
-#### `grafana_alert_rule_delete`  (agent/ops_tools.py:542)
+#### `grafana_alert_rule_delete`  (agent/ops_tools.py:569)
 
 Delete a Grafana alert rule by uid (needs approval).
 
@@ -253,7 +253,7 @@ Delete a Grafana alert rule by uid (needs approval).
 |---|---|---|---|
 | `uid` | str | required | rule uid from grafana_alert_rules_list. |
 
-#### `grafana_silences_list`  (agent/ops_tools.py:560)
+#### `grafana_silences_list`  (agent/ops_tools.py:587)
 
 List active and pending alert silences (read-only).
 
@@ -261,7 +261,7 @@ List active and pending alert silences (read-only).
 |---|---|---|---|
 | `alertmanager` | str | 'grafana' | "grafana" (Grafana-managed alerts) or "prometheus" (Prometheus rule alerts). |
 
-#### `grafana_silence_create`  (agent/ops_tools.py:577)
+#### `grafana_silence_create`  (agent/ops_tools.py:604)
 
 Silence alerts for a while (needs approval).
 
@@ -272,7 +272,7 @@ Silence alerts for a while (needs approval).
 | `comment` | str | required | why the silence exists. |
 | `alertmanager` | str | 'grafana' | "grafana" or "prometheus". |
 
-#### `grafana_silence_expire`  (agent/ops_tools.py:611)
+#### `grafana_silence_expire`  (agent/ops_tools.py:638)
 
 End (expire) a silence now so its alerts notify again (needs approval).
 
@@ -281,25 +281,25 @@ End (expire) a silence now so its alerts notify again (needs approval).
 | `silence_id` | str | required | id from grafana_silences_list. |
 | `alertmanager` | str | 'grafana' | "grafana" or "prometheus". |
 
-#### `grafana_users_list`  (agent/ops_tools.py:625)
+#### `grafana_users_list`  (agent/ops_tools.py:652)
 
 List Grafana users with org role and server-admin flag, plus teams (read-only).
 
 _No arguments._
 
-#### `grafana_user_admin`  (agent/ops_tools.py:641)
+#### `grafana_user_admin`  (agent/ops_tools.py:668)
 
 Administer Grafana users and teams (needs approval).
 
 | Arg | Type | Default | Meaning |
 |---|---|---|---|
-| `action` | str | required | one of "set_role" (login+role), "create_user" (login, optional email/role; returns a one-time password to hand over), "delete_user" (login), "disable_user" (login), "enable_user" (login), "create_team" (team), "delete_team" (team), "add_to_team" (login+team), "remove_from_team" (login+team). |
+| `action` | str | required | one of "set_role" (login+role), "create_user" (login, optional email/role; the password is not shown, a Grafana admin sets one afterwards), "delete_user" (login), "disable_user" (login), "enable_user" (login), "create_team" (team), "delete_team" (team), "add_to_team" (login+team), "remove_from_team" (login+team). |
 | `login` | str | '' | Grafana user login. |
 | `role` | str | '' | "Viewer", "Editor" or "Admin". |
 | `team` | str | '' | team name. |
 | `email` | str | '' | email for create_user. |
 
-#### `wazuh_agents`  (agent/ops_tools.py:726)
+#### `wazuh_agents`  (agent/ops_tools.py:754)
 
 List Wazuh agents with status, IP, version and last keep-alive, plus a status summary (read-only).
 
@@ -308,7 +308,7 @@ List Wazuh agents with status, IP, version and last keep-alive, plus a status su
 | `status` | str | '' | optional filter: "active", "disconnected", "pending" or "never_connected". |
 | `name` | str | '' | optional substring of the agent name. |
 
-#### `wazuh_alerts`  (agent/ops_tools.py:748)
+#### `wazuh_alerts`  (agent/ops_tools.py:776)
 
 Recent Wazuh security alerts, newest first, with counts by level and top rules (read-only).
 
@@ -320,7 +320,7 @@ Recent Wazuh security alerts, newest first, with counts by level and top rules (
 | `text` | str | '' | optional words to match in the rule description or log. |
 | `limit` | int | 15 | max alerts listed (max 50). |
 
-#### `wazuh_rules`  (agent/ops_tools.py:774)
+#### `wazuh_rules`  (agent/ops_tools.py:802)
 
 Look up Wazuh detection rules (read-only).
 
@@ -331,7 +331,7 @@ Look up Wazuh detection rules (read-only).
 | `rule_ids` | str | '' | optional comma-separated rule ids, e.g. "5710,5712". |
 | `limit` | int | 15 | max rules (max 50). |
 
-#### `wazuh_decoders`  (agent/ops_tools.py:797)
+#### `wazuh_decoders`  (agent/ops_tools.py:825)
 
 Look up Wazuh log decoders (read-only).
 
@@ -340,13 +340,13 @@ Look up Wazuh log decoders (read-only).
 | `search` | str | '' | words to match, e.g. "sshd" or "nginx". |
 | `limit` | int | 15 | max decoders (max 50). |
 
-#### `wazuh_manager_status`  (agent/ops_tools.py:814)
+#### `wazuh_manager_status`  (agent/ops_tools.py:842)
 
 Wazuh manager version and whether each manager daemon is running (read-only).
 
 _No arguments._
 
-#### `wazuh_config_get`  (agent/ops_tools.py:826)
+#### `wazuh_config_get`  (agent/ops_tools.py:854)
 
 Read the Wazuh manager configuration (ossec.conf) as JSON (read-only).
 
@@ -355,7 +355,7 @@ Read the Wazuh manager configuration (ossec.conf) as JSON (read-only).
 | `section` | str | '' | optional section, e.g. "global", "alerts", "syscheck", "rootcheck", "vulnerability-detection", "active-response", "remote", "auth", "ruleset". Empty returns the section list. |
 | `field` | str | '' | optional field inside the section. |
 
-#### `wazuh_restart_agent`  (agent/ops_tools.py:847)
+#### `wazuh_restart_agent`  (agent/ops_tools.py:875)
 
 Restart one Wazuh agent remotely (needs approval).
 
@@ -363,19 +363,19 @@ Restart one Wazuh agent remotely (needs approval).
 |---|---|---|---|
 | `agent_id` | str | required | three-digit agent id from wazuh_agents, e.g. "001". The manager itself is "000" (use wazuh_manager_restart). |
 
-#### `wazuh_manager_restart`  (agent/ops_tools.py:861)
+#### `wazuh_manager_restart`  (agent/ops_tools.py:889)
 
 Restart the Wazuh manager (all wazuh daemons) on the Wazuh host (needs approval). Config is checked first.
 
 _No arguments._
 
-#### `obs_status`  (agent/ops_tools.py:873)
+#### `obs_status`  (agent/ops_tools.py:901)
 
 State of every observability container and service on the monitoring host and the Wazuh host (read-only).
 
 _No arguments._
 
-#### `obs_container_logs`  (agent/ops_tools.py:887)
+#### `obs_container_logs`  (agent/ops_tools.py:915)
 
 Tail the logs of one observability container or service (read-only).
 
@@ -385,7 +385,7 @@ Tail the logs of one observability container or service (read-only).
 | `lines` | int | 40 | number of lines (max 200). |
 | `grep` | str | '' | optional case-insensitive regex to filter lines, e.g. "error\|warn". |
 
-#### `obs_container_restart`  (agent/ops_tools.py:905)
+#### `obs_container_restart`  (agent/ops_tools.py:933)
 
 Restart one observability container or service and report its new state (needs approval).
 
@@ -393,7 +393,7 @@ Restart one observability container or service and report its new state (needs a
 |---|---|---|---|
 | `name` | str | required | one of prometheus, loki, grafana, alertmanager, promtail, node-exporter, obs-operator (mon-host) or wazuh-manager, wazuh-indexer, wazuh-dashboard, filebeat (wazuh-host). |
 
-#### `obs_config_get`  (agent/ops_tools.py:919)
+#### `obs_config_get`  (agent/ops_tools.py:947)
 
 Show a config file of the monitoring stack, or its change history (read-only).
 
@@ -402,7 +402,7 @@ Show a config file of the monitoring stack, or its change history (read-only).
 | `kind` | str | required | "prometheus" (prometheus.yml), "rules" (Prometheus alert rules), "alertmanager", "loki" or "promtail". |
 | `history` | bool | False | true to list recent git commits for that file instead of its content. |
 
-#### `obs_config_set`  (agent/ops_tools.py:935)
+#### `obs_config_set`  (agent/ops_tools.py:963)
 
 REPLACE a config file of the monitoring stack (needs approval). It is validated (promtool / amtool / loki -verify-config / promtail -check-syntax), backed up, applied (reload or restart), verified, and git-committed; if apply fails the previous file is restored automatically. Send the complete file.
 
@@ -412,7 +412,7 @@ REPLACE a config file of the monitoring stack (needs approval). It is validated 
 | `config_yaml` | str | required | the complete new file content (get the current one with obs_config_get first). |
 | `message` | str | required | short description for the git log. |
 
-#### `obs_config_rollback`  (agent/ops_tools.py:952)
+#### `obs_config_rollback`  (agent/ops_tools.py:980)
 
 Restore the previous committed version of a stack config file and apply it (needs approval).
 
@@ -420,7 +420,7 @@ Restore the previous committed version of a stack config file and apply it (need
 |---|---|---|---|
 | `kind` | str | required | "prometheus", "rules", "alertmanager", "loki" or "promtail". |
 
-#### `mlwiki_find_models`  (agent/ops_tools.py:1022)
+#### `mlwiki_find_models`  (agent/ops_tools.py:1050)
 
 Ask MLWiki (the ML model/method encyclopedia) which models or methods fit a job.
 
@@ -431,7 +431,7 @@ Ask MLWiki (the ML model/method encyclopedia) which models or methods fit a job.
 | `max_memory_gb` | float | 0 | optional memory budget in GB (0 = no limit). |
 | `limit` | int | 8 | number of results (max 20). |
 
-#### `mlwiki_related_models`  (agent/ops_tools.py:1041)
+#### `mlwiki_related_models`  (agent/ops_tools.py:1069)
 
 MLWiki details for one model/method by exact name, plus related entries (same category, same maker).
 
@@ -439,7 +439,7 @@ MLWiki details for one model/method by exact name, plus related entries (same ca
 |---|---|---|---|
 | `name` | str | required | exact entry name as returned by mlwiki_find_models. |
 
-#### `mlwiki_find_categories`  (agent/ops_tools.py:1052)
+#### `mlwiki_find_categories`  (agent/ops_tools.py:1080)
 
 MLWiki: which ML categories cover a topic, where each stands today and what is still missing.
 
@@ -449,29 +449,29 @@ MLWiki: which ML categories cover a topic, where each stands today and what is s
 
 ## Agent HTTP endpoints (`agent/app.py`)
 
-Every POST must have `Content-Type: application/json` (else 415), so a cross-site page cannot send one without a CORS preflight, which the agent never grants.
+Every POST must have `Content-Type: application/json` (else 415), so a cross-site page cannot send one without a CORS preflight, which the agent never grants. Requests for a public host name that is not in `ALLOWED_HOSTS` get 403 (except `/alerts/webhook`, which has its own token).
 
 Identity order (`user_of`): bearer token from `AGENT_USERS` -> `Tailscale-User-Login` header (the full login, mapped through `TAILSCALE_USER_MAP`; unmapped = guest) -> `LAN_AUTO_USER` for a client address in `LAN_AUTO_NETS` (X-Forwarded-For honoured only from `TRUSTED_PROXIES`) -> `guest`.
 
 | Method | Path | Handler | Params | Auth | Notes |
 |---|---|---|---|---|---|
-| GET | `/` | `page` (app.py:417) |  | none | classic single-page chat (HTML) |
-| POST | `/agui` | `PerUserAgents (ag-ui-strands)` (app.py:402) | RunAgentInput (AG-UI) | identity via agui_identity; guests get GUEST_TOOLS only | AG-UI stream: text, tool steps, approval interrupts |
-| POST | `/alerts/webhook` | `alerts_webhook` (app.py:498) |  | Bearer ALERT_WEBHOOK_TOKEN | Alertmanager webhook receiver (stores alerts for the inbox) |
-| POST | `/chat` | `chat` (app.py:527) | body | identity resolved; guests get no stored conversation | classic chat turn (read-only tools; guests: GUEST_TOOLS); body {message, session?} |
-| GET | `/health` | `health` (app.py:412) |  | none | liveness + model route name |
-| GET | `/history` | `history` (app.py:510) |  | identity resolved; guests get no stored conversation | the caller's past classic-chat sessions |
-| GET | `/panel/alerts` | `panel_alerts` (app.py:442) |  | 403 for guests (needs token / Tailscale / LAN identity) | alert inbox: Alertmanager/Grafana firing + Wazuh + webhook history + checks |
-| GET | `/panel/audit` | `panel_audit` (app.py:473) |  | 403 for guests (needs token / Tailscale / LAN identity) | approval audit log (decision, result, undo hint) |
-| GET | `/panel/chart` | `panel_chart` (app.py:488) | query, minutes, step | 403 for guests (needs token / Tailscale / LAN identity) | PromQL range query as chart JSON |
-| GET | `/panel/checks` | `panel_checks` (app.py:447) |  | 403 for guests (needs token / Tailscale / LAN identity) | last results of the scheduled checks |
-| POST | `/panel/checks/run` | `panel_checks_run` (app.py:452) |  | 403 for guests (needs token / Tailscale / LAN identity) | run all scheduled checks now |
-| GET | `/panel/map` | `panel_map` (app.py:478) |  | 403 for guests (needs token / Tailscale / LAN identity) | service map nodes/edges with live probe results (15 s cache) |
-| POST | `/panel/silence` | `panel_silence` (app.py:465) | body | 403 for guests (needs token / Tailscale / LAN identity) | Retired: the panel's Silence button no longer posts a silence. It asks the assistant, which calls |
-| POST | `/panel/slash` | `panel_slash` (app.py:493) | body | 403 for guests (needs token / Tailscale / LAN identity) | slash commands answered without the model |
-| GET | `/panel/spend` | `panel_spend` (app.py:483) |  | 403 for guests (needs token / Tailscale / LAN identity) | LiteLLM virtual-key spend vs budget (/key/info) |
-| GET | `/status` | `status` (app.py:422) |  | none | probe every SERVICES_JSON URL |
-| GET | `/whoami` | `whoami` (app.py:406) |  | identity resolved (guest allowed) | identity the agent resolved for this request |
+| GET | `/` | `page` (app.py:459) |  | none | classic single-page chat (HTML) |
+| POST | `/agui` | `PerUserAgents (ag-ui-strands)` (app.py:444) | RunAgentInput (AG-UI) | identity via agui_identity; guests get GUEST_TOOLS only | AG-UI stream: text, tool steps, approval interrupts |
+| POST | `/alerts/webhook` | `alerts_webhook` (app.py:540) |  | Bearer ALERT_WEBHOOK_TOKEN | Alertmanager webhook receiver (stores alerts for the inbox) |
+| POST | `/chat` | `chat` (app.py:569) | body | identity resolved; guests get no stored conversation | classic chat turn (read-only tools; guests: GUEST_TOOLS); body {message} |
+| GET | `/health` | `health` (app.py:454) |  | none | liveness + model route name |
+| GET | `/history` | `history` (app.py:552) |  | identity resolved; guests get no stored conversation | the caller's classic-chat conversation (last 60 messages) |
+| GET | `/panel/alerts` | `panel_alerts` (app.py:484) |  | 403 for guests (needs token / Tailscale / LAN identity) | alert inbox: Alertmanager/Grafana firing + Wazuh + webhook history + checks |
+| GET | `/panel/audit` | `panel_audit` (app.py:515) |  | 403 for guests (needs token / Tailscale / LAN identity) | approval audit log (decision, result, undo hint) |
+| GET | `/panel/chart` | `panel_chart` (app.py:530) | query, minutes, step | 403 for guests (needs token / Tailscale / LAN identity) | PromQL range query as chart JSON |
+| GET | `/panel/checks` | `panel_checks` (app.py:489) |  | 403 for guests (needs token / Tailscale / LAN identity) | last results of the scheduled checks |
+| POST | `/panel/checks/run` | `panel_checks_run` (app.py:494) |  | 403 for guests (needs token / Tailscale / LAN identity) | run all scheduled checks now |
+| GET | `/panel/map` | `panel_map` (app.py:520) |  | 403 for guests (needs token / Tailscale / LAN identity) | service map nodes/edges with live probe results (15 s cache) |
+| POST | `/panel/silence` | `panel_silence` (app.py:507) | body | 403 for guests (needs token / Tailscale / LAN identity) | Retired: the panel's Silence button no longer posts a silence. It asks the assistant, which calls |
+| POST | `/panel/slash` | `panel_slash` (app.py:535) | body | 403 for guests (needs token / Tailscale / LAN identity) | slash commands answered without the model |
+| GET | `/panel/spend` | `panel_spend` (app.py:525) |  | 403 for guests (needs token / Tailscale / LAN identity) | LiteLLM virtual-key spend vs budget (/key/info) |
+| GET | `/status` | `status` (app.py:464) |  | none | probe every SERVICES_JSON URL |
+| GET | `/whoami` | `whoami` (app.py:448) |  | identity resolved (guest allowed) | identity the agent resolved for this request, and whether a valid token was sent |
 
 ### UI proxy allowlist (`ui/apps/app/src/app/api/agent/[...path]/route.ts`)
 
@@ -510,17 +510,17 @@ stdlib HTTP server, `BIND`:`PORT` (default 127.0.0.1:9111). Every path except `/
 
 | Method | Path | Auth | What | Code condition |
 |---|---|---|---|---|
-| GET | `/health` | no auth | liveness: {ok, mode} | `parts == ['health']` (line 299) |
-| GET | `/status` | Bearer | container + systemd service states | `parts == ['status'] and method == 'GET'` (line 306) |
-| GET | `/logs/{name}?lines=&grep=` | Bearer | tail docker/journal/ossec.log for an allowlisted name | `len(parts) == 2 and parts[0] == 'logs' and (method == 'GET')` (line 308) |
-| POST | `/restart/{name}` | Bearer | restart an allowlisted container/service | `len(parts) == 2 and parts[0] == 'restart' and (method == 'POST')` (line 311) |
-| GET | `/wazuh/alerts?minutes=&min_level=&agent=&text=&limit=` | Bearer (MODE=wazuh) | recent alerts from the local Wazuh indexer, read-only | `MODE == 'wazuh' and parts == ['wazuh', 'alerts'] and (method == 'GET')` (line 314) |
-| GET | `/config/{kind}` | Bearer (MODE=mon) | current file content | `method == 'GET' and sub == ''` (line 321) |
-| GET | `/config/{kind}/history?n=` | Bearer (MODE=mon) | git log of that file | `method == 'GET' and sub == 'history'` (line 324) |
-| POST | `/config/{kind}/validate` | Bearer (MODE=mon) | validate a candidate body (promtool/amtool/loki/promtail) | `method == 'POST' and sub == 'validate'` (line 326) |
-| PUT | `/config/{kind}?message=` | Bearer (MODE=mon) | validate, back up, write, apply, verify, git-commit; auto-rollback on failure | `method == 'PUT' and sub == ''` (line 329) |
-| POST | `/config/{kind}/rollback` | Bearer (MODE=mon) | restore previous committed version and apply | `method == 'POST' and sub == 'rollback'` (line 334) |
-| POST | `/config/{kind}/reload` | Bearer (MODE=mon) | re-apply (reload/restart) | `method == 'POST' and sub == 'reload'` (line 337) |
+| GET | `/health` | no auth | liveness: {ok, mode} | `parts == ['health']` (line 350) |
+| GET | `/status` | Bearer | container + systemd service states | `parts == ['status'] and method == 'GET'` (line 357) |
+| GET | `/logs/{name}?lines=&grep=` | Bearer | tail docker/journal/ossec.log for an allowlisted name | `len(parts) == 2 and parts[0] == 'logs' and (method == 'GET')` (line 359) |
+| POST | `/restart/{name}` | Bearer | restart an allowlisted container/service | `len(parts) == 2 and parts[0] == 'restart' and (method == 'POST')` (line 365) |
+| GET | `/wazuh/alerts?minutes=&min_level=&agent=&text=&limit=` | Bearer (MODE=wazuh) | recent alerts from the local Wazuh indexer, read-only | `MODE == 'wazuh' and parts == ['wazuh', 'alerts'] and (method == 'GET')` (line 368) |
+| GET | `/config/{kind}` | Bearer (MODE=mon) | current file content | `method == 'GET' and sub == ''` (line 375) |
+| GET | `/config/{kind}/history?n=` | Bearer (MODE=mon) | git log of that file | `method == 'GET' and sub == 'history'` (line 378) |
+| POST | `/config/{kind}/validate` | Bearer (MODE=mon) | validate a candidate body (promtool/amtool/loki/promtail) | `method == 'POST' and sub == 'validate'` (line 380) |
+| PUT | `/config/{kind}?message=` | Bearer (MODE=mon) | validate, back up, write, apply, verify, git-commit; auto-rollback on failure | `method == 'PUT' and sub == ''` (line 383) |
+| POST | `/config/{kind}/rollback` | Bearer (MODE=mon) | restore previous committed version and apply | `method == 'POST' and sub == 'rollback'` (line 388) |
+| POST | `/config/{kind}/reload` | Bearer (MODE=mon) | re-apply (reload/restart) | `method == 'POST' and sub == 'reload'` (line 391) |
 
 Config kinds (MODE=mon): `prometheus` -> `/opt/stack/prometheus.yml`, `rules` -> `/opt/stack/rules/ops.yml`, `alertmanager` -> `/opt/stack/alertmanager/alertmanager.yml`, `loki` -> `/opt/stack/loki-config.yml`, `promtail` -> `/opt/stack/promtail-config.yml`.
 Restart/log allowlist: containers ['alertmanager', 'grafana', 'loki', 'prometheus']; mon services ['node-exporter', 'obs-operator', 'promtail']; wazuh services ['filebeat', 'node-exporter', 'obs-operator', 'wazuh-dashboard', 'wazuh-indexer', 'wazuh-manager'].
@@ -532,60 +532,62 @@ Full descriptions and examples: `config/agent/agent.env.example`, `config/agent/
 | Variable | Read at |
 |---|---|
 | `AGENT_LAN_IP` | agent/panels.py:26 |
-| `AGENT_MAX_TOKENS` | agent/app.py:163 |
-| `AGENT_MODEL` | agent/app.py:42 |
-| `AGENT_MODEL_PARAMS_JSON` | agent/app.py:165 |
-| `AGENT_NODE_ID` | agent/panels.py:271 |
-| `AGENT_USERS` | agent/app.py:44 |
+| `AGENT_MAX_TOKENS` | agent/app.py:169 |
+| `AGENT_MODEL` | agent/app.py:48 |
+| `AGENT_MODEL_PARAMS_JSON` | agent/app.py:171 |
+| `AGENT_NODE_ID` | agent/panels.py:280 |
+| `AGENT_USERS` | agent/app.py:50 |
 | `ALERTMANAGER_URL` | agent/ops_tools.py:22 |
-| `ALERT_WEBHOOK_TOKEN` | agent/panels.py:236 |
+| `ALERT_WEBHOOK_TOKEN` | agent/panels.py:245 |
+| `ALLOWED_HOSTS` | ui/apps/app/src/lib/allowed-host.ts:11 |
 | `ASSISTANT_NAME` | agent/panels.py:21 |
 | `BACKUP_LOKI_SELECTOR` | agent/panels.py:28 |
 | `BACKUP_NOTE` | agent/panels.py:30 |
 | `BACKUP_RUNBOOK_PATH` | agent/panels.py:29 |
-| `BIND` | obs-operator/obs_operator.py:17 |
+| `BIND` | obs-operator/obs_operator.py:20 |
 | `CHART_FENCE` | agent/ops_tools.py:29 |
-| `GRAFANA_ADMIN_PASSWORD` | agent/ops_tools.py:359 |
-| `GRAFANA_ADMIN_USER` | agent/ops_tools.py:359 |
+| `GRAFANA_ADMIN_PASSWORD` | agent/ops_tools.py:378 |
+| `GRAFANA_ADMIN_USER` | agent/ops_tools.py:378 |
 | `GRAFANA_NODE_DASHBOARD` | agent/panels.py:25 |
 | `GRAFANA_PUBLIC_URL` | agent/panels.py:23 |
-| `GRAFANA_TOKEN` | agent/ops_tools.py:362 |
+| `GRAFANA_TOKEN` | agent/ops_tools.py:381 |
 | `GRAFANA_URL` | agent/ops_tools.py:23 |
 | `GRAFANA_USER_EMAIL_DOMAIN` | agent/ops_tools.py:28 |
-| `INDEXER_CA` | obs-operator/obs_operator.py:243 |
-| `INDEXER_PASSWORD` | obs-operator/obs_operator.py:245 |
-| `INDEXER_USER` | obs-operator/obs_operator.py:245 |
+| `INDEXER_CA` | obs-operator/obs_operator.py:294 |
+| `INDEXER_PASSWORD` | obs-operator/obs_operator.py:296 |
+| `INDEXER_USER` | obs-operator/obs_operator.py:296 |
 | `KB_HOST_TAG` | agent/kb_save.py:17 |
 | `KB_RUNS_SPACE` | agent/kb_save.py:15 |
 | `KB_SOURCE_TAG` | agent/kb_save.py:16 |
-| `KIWI_KEY` | agent/app.py:39 |
+| `KIWI_KEY` | agent/app.py:45 |
 | `KIWI_PUBLIC_URL` | agent/panels.py:24 |
 | `KIWI_RUNS_KEY` | agent/kb_save.py:14 |
-| `KIWI_URL` | agent/app.py:38, agent/kb_save.py:13 |
-| `LAN_AUTO_USER` | agent/app.py:215 |
-| `LITELLM_KEY` | agent/app.py:41 |
-| `LITELLM_URL` | agent/app.py:40 |
+| `KIWI_URL` | agent/app.py:44, agent/kb_save.py:13 |
+| `LAN_AUTO_USER` | agent/app.py:243 |
+| `LITELLM_KEY` | agent/app.py:47 |
+| `LITELLM_URL` | agent/app.py:46 |
 | `LOKI_URL` | agent/ops_tools.py:21 |
 | `MLWIKI_URL` | agent/ops_tools.py:27 |
 | `MODE` | obs-operator/obs_operator.py:15 |
 | `NEXT_PUBLIC_KIWI_URL` | ui/apps/app/src/lib/oa-api.ts:47 |
 | `OA_AGENT_URL` | ui/apps/app/src/lib/copilotkit-runtime-options.ts:7 |
-| `OA_APPROVAL_SELFTEST` | agent/app.py:291 |
-| `OBS_OPERATOR_TOKEN` | agent/ops_tools.py:132, agent/ops_tools.py:156, agent/ops_tools.py:172, obs-operator/obs_operator.py:16 |
+| `OA_APPROVAL_SELFTEST` | agent/app.py:322 |
+| `OBS_BIND` | obs-operator/obs_operator.py:23 |
+| `OBS_OPERATOR_TOKEN` | agent/ops_tools.py:150, agent/ops_tools.py:174, agent/ops_tools.py:191, obs-operator/obs_operator.py:16 |
 | `OBS_OPERATOR_URL` | agent/ops_tools.py:24 |
-| `PORT` | obs-operator/obs_operator.py:18 |
+| `PORT` | obs-operator/obs_operator.py:21 |
 | `PROM_URL` | agent/ops_tools.py:20 |
-| `SERVICES_JSON` | agent/app.py:45 |
-| `SERVICE_MAP_EDGES_JSON` | agent/panels.py:269, agent/panels.py:270 |
-| `SERVICE_MAP_FILE` | agent/panels.py:250 |
-| `SERVICE_MAP_JSON` | agent/panels.py:250 |
-| `SESSION_DIR` | agent/app.py:43, agent/panels.py:20 |
+| `SERVICES_JSON` | agent/app.py:51 |
+| `SERVICE_MAP_EDGES_JSON` | agent/panels.py:278, agent/panels.py:279 |
+| `SERVICE_MAP_FILE` | agent/panels.py:259 |
+| `SERVICE_MAP_JSON` | agent/panels.py:259 |
+| `SESSION_DIR` | agent/app.py:49, agent/panels.py:20 |
 | `STATUS_DIR` | agent/checks.py:30 |
 | `TAILSCALE_SERVE_HOSTS` | ui/apps/app/src/lib/copilotkit-runtime-options.ts:21 |
 | `TLS_ENDPOINTS` | agent/checks.py:31 |
-| `WAZUH_API_CERT_B64` | agent/ops_tools.py:701 |
-| `WAZUH_API_PASSWORD` | agent/ops_tools.py:713 |
+| `WAZUH_API_CERT_B64` | agent/ops_tools.py:729 |
+| `WAZUH_API_PASSWORD` | agent/ops_tools.py:741 |
 | `WAZUH_API_URL` | agent/ops_tools.py:26 |
-| `WAZUH_API_USER` | agent/ops_tools.py:713 |
-| `WAZUH_OPERATOR_TOKEN` | agent/ops_tools.py:132, agent/ops_tools.py:172 |
+| `WAZUH_API_USER` | agent/ops_tools.py:741 |
+| `WAZUH_OPERATOR_TOKEN` | agent/ops_tools.py:150, agent/ops_tools.py:191 |
 | `WAZUH_OPERATOR_URL` | agent/ops_tools.py:25 |

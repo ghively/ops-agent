@@ -204,9 +204,9 @@ def collect_env(roots: list[Path]) -> dict[str, list[str]]:
 
 ROUTE_DESC = {
     "/": "classic single-page chat (HTML)", "/health": "liveness + model route name",
-    "/whoami": "identity the agent resolved for this request", "/status": "probe every SERVICES_JSON URL",
-    "/chat": "classic chat turn (read-only tools; guests: GUEST_TOOLS); body {message, session?}",
-    "/history": "the caller's past classic-chat sessions",
+    "/whoami": "identity the agent resolved for this request, and whether a valid token was sent", "/status": "probe every SERVICES_JSON URL",
+    "/chat": "classic chat turn (read-only tools; guests: GUEST_TOOLS); body {message}",
+    "/history": "the caller's classic-chat conversation (last 60 messages)",
     "/alerts/webhook": "Alertmanager webhook receiver (stores alerts for the inbox)",
     "/panel/alerts": "alert inbox: Alertmanager/Grafana firing + Wazuh + webhook history + checks",
     "/panel/audit": "approval audit log (decision, result, undo hint)",
@@ -415,7 +415,8 @@ def render(agent: Path, ui: Path, obs: Path) -> str:
 
     out += ["## Agent HTTP endpoints (`agent/app.py`)", "",
             "Every POST must have `Content-Type: application/json` (else 415), so a cross-site page cannot send one "
-            "without a CORS preflight, which the agent never grants.", "",
+            "without a CORS preflight, which the agent never grants. Requests for a public host name that is not in "
+            "`ALLOWED_HOSTS` get 403 (except `/alerts/webhook`, which has its own token).", "",
             "Identity order (`user_of`): bearer token from `AGENT_USERS` -> `Tailscale-User-Login` header (the full "
             "login, mapped through `TAILSCALE_USER_MAP`; unmapped = guest) -> "
             "`LAN_AUTO_USER` for a client address in `LAN_AUTO_NETS` (X-Forwarded-For honoured only from "

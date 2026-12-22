@@ -15,6 +15,7 @@ services:
     environment:
       # 1 only for an approval-card test run (registers the harmless approval_selftest tool); 0 in production.
       OA_APPROVAL_SELFTEST: "${OA_APPROVAL_SELFTEST:-0}"
+      ALLOWED_HOSTS: ${ALLOWED_HOSTS:-}        # public DNS names browsers use for the UI or this port
       CHART_FENCE: chart                       # prom_query charts as ```chart fences (the UI's chart card)
       STATUS_DIR: /status                      # optional status snapshots for the scheduled checks (checks.py)
       SERVICE_MAP_FILE: /config/services.yaml  # service map panel + /status (config/agent/services.yaml.example)
@@ -57,6 +58,7 @@ services:
       OA_AGENT_URL: http://agent:8080
       # Peers allowed to bring Tailscale identity into the UI (the `tailscale serve` host). Empty = none.
       TAILSCALE_SERVE_HOSTS: ${TAILSCALE_SERVE_HOSTS:-}
+      ALLOWED_HOSTS: ${ALLOWED_HOSTS:-}
     ports:
       - "${UI_BIND:-127.0.0.1}:${UI_PORT:-8090}:3000"
     depends_on:

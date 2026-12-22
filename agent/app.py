@@ -13,7 +13,7 @@
 - Model-free panel APIs (panels.py): alert inbox, approvals & audit log, service map, spend, live charts,
   slash commands, Alertmanager webhook receiver.
 """
-import asyncio, contextlib, contextvars, hmac, ipaddress, json, os, re, threading, time, urllib.parse, urllib.request
+import asyncio, contextlib, contextvars, hashlib, hmac, ipaddress, json, os, re, threading, time, urllib.parse, urllib.request
 from pathlib import Path
 
 from ag_ui.core import CustomEvent, EventType, ResumeEntry
@@ -35,6 +35,12 @@ _missing = [v for v in REQUIRED if not os.environ.get(v)]
 if _missing:
     raise SystemExit(f"ops-agent: missing required environment: {', '.join(_missing)} "
                      "(see config/agent/agent.env.example)")
+# Values that let a caller in must never be the published template text. Backend keys are not checked: a wrong one
+# only makes that backend fail.
+_placeholders = [v for v in ("AGENT_USERS", "ALERT_WEBHOOK_TOKEN") if "CHANGE_ME" in os.environ.get(v, "")]
+if _placeholders:
+    raise SystemExit(f"ops-agent: {', '.join(_placeholders)} still holds a CHANGE_ME placeholder. Set a random token "
+                     "or leave it empty (see config/agent/agent.env.example and ops.env.example)")
 KB = os.environ["KIWI_URL"].rstrip("/")
 KB_KEY = os.environ["KIWI_KEY"]
 GATEWAY = os.environ["LITELLM_URL"]
@@ -168,15 +174,20 @@ app = FastAPI(title=f"{NAME} agent")
 
 
 @app.middleware("http")
-async def json_only_writes(request: Request, call_next):
+async def refuse_other_sites(request: Request, call_next):
     """Every POST must say Content-Type: application/json. A web page on another site can send a "simple" cross-site
     POST (text/plain, form data or no Content-Type) without asking first; a JSON one needs a CORS preflight, which
     this app never grants. So a page a signed-in person happens to visit cannot drive the API with their identity
-    (LAN auto sign-in, for example)."""
+    (LAN auto sign-in, for example). The host name must also be one this app answers to (see host_allowed)."""
+    from fastapi.responses import JSONResponse
+    names = [request.headers.get("host") or ""]
+    names += [n for n in (request.headers.get("x-forwarded-host") or "").split(",") if n.strip()]
+    # The webhook has its own token, and Alertmanager may post to any name the owner gave this host.
+    if request.url.path != "/alerts/webhook" and not all(map(host_allowed, names)):
+        return JSONResponse({"detail": "this host name is not in ALLOWED_HOSTS"}, status_code=403)
     if request.method not in ("GET", "HEAD", "OPTIONS"):
         ctype = (request.headers.get("content-type") or "").split(";")[0].strip().lower()
         if ctype != "application/json":
-            from fastapi.responses import JSONResponse
             return JSONResponse({"detail": "Content-Type must be application/json"}, status_code=415)
     return await call_next(request)
 panels.init_db()
@@ -198,6 +209,23 @@ GUEST_TOOLS = [kb_search, kb_read, service_status, *MLWIKI_TOOLS]
 
 def _csv(name: str) -> list[str]:
     return [x.strip() for x in os.environ.get(name, "").split(",") if x.strip()]
+
+
+# Host names this app answers to. A page on another site can point its own domain at this address (DNS rebinding) and
+# would then count as "same origin", so a name from public DNS must be listed in ALLOWED_HOSTS ("ops.example.com", or
+# ".example.com" for every name below it). Always accepted: IP addresses, names without a dot (localhost, container
+# names, MagicDNS short names) and suffixes that no outsider can register or point elsewhere.
+# ui/apps/app/src/lib/allowed-host.ts is the same rule for the UI.
+ALLOWED_HOSTS = tuple(h.lower() for h in _csv("ALLOWED_HOSTS"))
+LOCAL_SUFFIXES = (".localhost", ".local", ".localdomain", ".lan", ".home", ".home.arpa", ".internal", ".ts.net",
+                  ".test", ".example", ".invalid")
+
+
+def host_allowed(host: str) -> bool:
+    name = re.sub(r":\d+$", "", host.strip().lower()).rstrip(".")
+    if re.fullmatch(r"[a-z0-9_-]+", name) or _ip(name) is not None or name.endswith(LOCAL_SUFFIXES):
+        return True
+    return bool(name) and any(name == h or (h.startswith(".") and name.endswith(h)) for h in ALLOWED_HOSTS)
 
 
 # Identity (no login screen). All of it is site configuration; every default is "off" (guest), never a site value.
@@ -239,16 +267,19 @@ def client_ip(request: Request):
     return ip
 
 
+def token_user(request: Request) -> str | None:
+    """The user whose AGENT_USERS token this request carries, else None."""
+    tok = (request.headers.get("authorization") or "").removeprefix("Bearer ").strip()
+    return next((name for known, name in USERS.items() if tok and hmac.compare_digest(tok.encode(), known.encode())), None)
+
+
 def user_of(request: Request) -> str:
     """No login. Identity: 1) a valid bearer token (AGENT_USERS), 2) the Tailscale-User-Login header that
     `tailscale serve` adds, mapped through TAILSCALE_USER_MAP (unmapped = guest), only from a TS_HEADER_PEERS peer,
     3) LAN_AUTO_USER
     for a client address in LAN_AUTO_NETS, 4) 'guest' (incl. tailnet clients without a Tailscale header)."""
-    tok = (request.headers.get("authorization") or "").removeprefix("Bearer ").strip()
-    if tok:
-        for known, name in USERS.items():
-            if hmac.compare_digest(tok.encode(), known.encode()):
-                return name
+    if name := token_user(request):
+        return name
     peer = _ip(request.client.host if request.client else "")
     login = (request.headers.get("tailscale-user-login") or "").strip().lower()
     if login and peer is not None and str(peer) in TS_HEADER_PEERS:
@@ -266,7 +297,7 @@ class Ask(BaseModel):
 # ---- AG-UI endpoint for the UI (CopilotKit front end, see ui/) -------------------------
 # POST /agui speaks AG-UI via the official ag-ui-strands adapter: streamed text, live tool steps, per-thread
 # Strands agents. Each user gets their own StrandsAgent (a thread id can never cross users); each thread
-# persists in the sessions volume as session_ui-<user>-<thread>.
+# persists in the sessions volume as session_ui-<user>.<thread>.
 #
 # Approval: every DESTRUCTIVE tool has ToolBehavior(interrupt_on_call=True), so ag-ui-strands raises a native
 # Strands interrupt before it runs and ends the run with RUN_FINISHED outcome=interrupt. The tool runs only if
@@ -310,6 +341,15 @@ def _safe_id(text: str) -> str:
     return re.sub(r"[^A-Za-z0-9_-]", "", text or "")[:80] or "default"
 
 
+def _session_id(user: str, thread: str) -> str:
+    # The dot never appears in either part, so user "ann" + thread "b-1" and user "ann-b" + thread "1" stay apart. A user
+    # name that _safe_id had to change gets a hash, so "a b" and "ab" stay apart too.
+    name = _safe_id(user)
+    if name != user:
+        name += "." + hashlib.sha256(user.encode()).hexdigest()[:12]
+    return f"ui-{name}.{_safe_id(thread)}"
+
+
 def _resume_entries(input_data, user: str):
     """The only way an interrupt is answered. Reads either forwardedProps.command.resume (CopilotKit useInterrupt) or
     a native AG-UI RunAgentInput.resume, checks each interrupt against the pending table (same user, same thread),
@@ -326,11 +366,13 @@ def _resume_entries(input_data, user: str):
                     and e.payload.get("approved") is True) for e in (input_data.resume or [])]
     entries, watch = [], []
     for interrupt_id, approved in answers:
-        pending = panels.take_pending(interrupt_id)
-        if not pending or pending["user"] != user or pending["thread"] != input_data.thread_id:
-            continue  # unknown, stale or someone else's interrupt: never answered from here
-        ok = approved and user != "guest"
-        decision = "approved" if ok else ("declined (guests cannot approve)" if approved else "declined")
+        pending = panels.take_pending(interrupt_id, user, input_data.thread_id)
+        if not pending:
+            continue  # unknown, already answered or someone else's interrupt: never answered from here
+        expired = time.time() - pending["ts"] > panels.PENDING_MAX_AGE
+        ok = approved and user != "guest" and not expired
+        decision = ("approved" if ok else "declined" if not approved else
+                    "declined (guests cannot approve)" if user == "guest" else "declined (the card was too old)")
         panels.audit_add(user, pending["thread"], pending["tool"], pending["args"], decision,
                          tool_call_id=pending["tool_call_id"], interrupt_id=interrupt_id)
         watch.append(pending["tool_call_id"])
@@ -362,7 +404,7 @@ class PerUserAgents:
             template = Agent(model=model, system_prompt=UI_SYSTEM, tools=tools, callback_handler=None)
             config = StrandsAgentConfig(
                 session_manager_provider=lambda inp, u=user: FileSessionManager(
-                    session_id=f"ui-{_safe_id(u)}-{_safe_id(inp.thread_id)}", storage_dir=SESSIONS),
+                    session_id=_session_id(u, inp.thread_id), storage_dir=SESSIONS),
                 tool_behaviors=behaviors)
             self._by_user[user] = StrandsAgent(template, name="oa", description=f"{NAME} knowledge and platform agent",
                                                config=config)
@@ -405,7 +447,7 @@ add_strands_fastapi_endpoint(app, PerUserAgents(), "/agui", auth=agui_identity)
 @app.get("/whoami")
 def whoami(request: Request):
     ip = client_ip(request)
-    return {"user": user_of(request), "client": str(ip) if ip else None}
+    return {"user": user_of(request), "client": str(ip) if ip else None, "token": token_user(request) is not None}
 
 
 @app.get("/health")

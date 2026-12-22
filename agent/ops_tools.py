@@ -105,6 +105,24 @@ def _cut(s, n=3000):
     return s if len(s) <= n else s[:n] + f"\n...[truncated {len(s) - n} chars]"
 
 
+EDIT_MAX = 60000  # characters: the largest config file or dashboard the agent shows whole
+
+
+def _editable(text):
+    """A file the model may change and send back. It must see all of it: what a cut copy leaves out, a write deletes.
+    A longer one is shown cut, for questions only; _check_editable refuses to replace it."""
+    text = str(text)
+    if len(text) <= EDIT_MAX:
+        return text
+    return text[:EDIT_MAX] + f"\n...[cut at {EDIT_MAX} of {len(text)} characters: too large to change from here, edit it on the host]"
+
+
+def _check_editable(current, what):
+    if len(str(current)) > EDIT_MAX:
+        raise OpsError(f"nothing changed: {what} is {len(str(current))} characters, more than the {EDIT_MAX} this agent can "
+                       "show whole; change it on the host")
+
+
 def _num(v):
     try:
         f = float(v)
@@ -156,6 +174,7 @@ def _oper_put(kind, text, message):
     tok = E("OBS_OPERATOR_TOKEN", "")
     if not OPER:
         raise OpsError("OBS_OPERATOR_URL not configured")
+    _check_editable(_oper("GET", f"/config/{kind}", raw=True), f"the {kind} config")
     url = f"{OPER}/config/{kind}?" + urllib.parse.urlencode({"message": message or "via ops-agent"})
     req = urllib.request.Request(url, text.encode(), {"Authorization": f"Bearer {tok}", "Content-Type": "text/plain"}, method="PUT")
     try:
@@ -279,7 +298,7 @@ def prom_rules() -> str:
 @_safe
 def prom_config_get() -> str:
     """Show the current prometheus.yml (scrape jobs, targets, alerting) from the monitoring host (read-only)."""
-    return _cut(_oper("GET", "/config/prometheus", raw=True), 6000)
+    return _editable(_oper("GET", "/config/prometheus", raw=True))
 
 
 @tool
@@ -398,12 +417,12 @@ def grafana_dashboard_get(uid: str, full_json: bool = False) -> str:
 
     Args:
         uid: dashboard uid from grafana_search.
-        full_json: true to return the dashboard JSON (truncated to 12000 chars) for editing.
+        full_json: true to return the dashboard JSON for editing (cut, and not editable, above 60000 characters).
     """
     r = _g("GET", f"/api/dashboards/uid/{urllib.parse.quote(uid)}")
     d = r["dashboard"]
     if full_json:
-        return _cut(json.dumps(d, separators=(",", ":")), 12000)
+        return _editable(json.dumps(d, separators=(",", ":")))
     out = [f"{d.get('title')!r} uid={d.get('uid')} version={d.get('version')} folder={r['meta'].get('folderTitle')!r} panels={len(d.get('panels', []))}"]
 
     def walk(ps):
@@ -433,6 +452,14 @@ def grafana_dashboard_upsert(dashboard_json: str, folder_uid: str = "", message:
     if "dashboard" in d and isinstance(d["dashboard"], dict):
         d = d["dashboard"]
     d.pop("id", None)
+    if d.get("uid"):
+        try:
+            current = _g("GET", f"/api/dashboards/uid/{urllib.parse.quote(d['uid'])}")["dashboard"]
+        except OpsError as e:
+            if "HTTP 404" not in str(e):
+                raise
+        else:
+            _check_editable(json.dumps(current, separators=(",", ":")), "this dashboard")
     body = {"dashboard": d, "overwrite": True, "message": message or "via ops-agent"}
     if folder_uid:
         body["folderUid"] = folder_uid
@@ -642,8 +669,8 @@ def grafana_user_admin(action: str, login: str = "", role: str = "", team: str =
     """Administer Grafana users and teams (needs approval).
 
     Args:
-        action: one of "set_role" (login+role), "create_user" (login, optional email/role; returns a
-            one-time password to hand over), "delete_user" (login), "disable_user" (login),
+        action: one of "set_role" (login+role), "create_user" (login, optional email/role; the
+            password is not shown, a Grafana admin sets one afterwards), "delete_user" (login), "disable_user" (login),
             "enable_user" (login), "create_team" (team), "delete_team" (team),
             "add_to_team" (login+team), "remove_from_team" (login+team).
         login: Grafana user login.
@@ -665,11 +692,12 @@ def grafana_user_admin(action: str, login: str = "", role: str = "", team: str =
         return f"{login} is now {role}"
     if action == "create_user":
         import secrets
-        pw = "Tz-" + secrets.token_urlsafe(12)
+        pw = secrets.token_urlsafe(24)  # never returned: a tool result goes to the model, the session file and the audit log
         r = _g("POST", "/api/admin/users", {"login": login, "name": login, "email": email or f"{login}@{GRAFANA_USER_EMAIL_DOMAIN}", "password": pw}, admin=True)
         if role:
             _g("PATCH", f"/api/org/users/{r['id']}", {"role": role})
-        return f"created {login} (id={r['id']}, role={role or 'Viewer'}); one-time password: {pw} (ask them to change it at first login)"
+        return (f"created {login} (id={r['id']}, role={role or 'Viewer'}). Its password is random and not shown: a Grafana "
+                f"server admin sets the first one in Grafana under Administration, Users, {login}")
     if action == "delete_user":
         _g("DELETE", f"/api/admin/users/{uid_of(login)}", admin=True)
         return f"deleted {login}"
@@ -927,7 +955,7 @@ def obs_config_get(kind: str, history: bool = False) -> str:
         return f"error: kind must be one of {', '.join(CONFIG_KINDS)}"
     if history:
         return _oper("GET", f"/config/{kind}/history", raw=True) or "no history"
-    return _cut(_oper("GET", f"/config/{kind}", raw=True), 6000)
+    return _editable(_oper("GET", f"/config/{kind}", raw=True))
 
 
 @tool

@@ -32,8 +32,9 @@ function plainIp(raw: string | null | undefined): string {
  * Hardening: the real TCP peer comes from X-Oa-Peer, set by ops-server.cjs for every request
  * (a client-sent copy is overwritten). Tailscale-User-Login and the incoming X-Forwarded-For are forwarded only when
  * that peer is the `tailscale serve` host; from anyone else both are dropped, so a LAN client cannot forge them.
- * X-Forwarded-For to the agent = [serve host's XFF (the tailnet client's 100.x), ] + the peer. No peer (wrapper
- * missing) means no identity headers at all: the agent then sees only this container's address and answers guest.
+ * X-Forwarded-For to the agent = [serve host's XFF (the tailnet client's 100.x), ] + the peer. This only holds behind
+ * ops-server.cjs, which the Docker image runs: under `next dev` or `next start` nothing overwrites a client-sent
+ * X-Oa-Peer, so never put those in front of an agent that trusts this container.
  */
 export function identityHeaders(headers: Headers): Record<string, string> {
   const out: Record<string, string> = {};

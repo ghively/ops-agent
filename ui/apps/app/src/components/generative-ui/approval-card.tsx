@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { Icon } from "@/components/icons";
+import { describeAction, exactArgs } from "@/components/generative-ui/approval-text";
 
 export interface ApprovalRequest {
   id: string;
@@ -17,40 +18,10 @@ export interface ApprovalCardProps {
   onAnswer: (approved: boolean) => void;
 }
 
-/** Plain-English line for each destructive tool, so the card says what will happen before the details. */
-const WHAT: Record<string, (a: Record<string, unknown>) => string> = {
-  prom_reload: () => "Reload Prometheus config and rules from disk.",
-  prom_config_set: (a) => `Replace prometheus.yml (${String(a.message ?? "no message")}).`,
-  obs_config_set: (a) => `Replace the ${String(a.kind)} config (${String(a.message ?? "no message")}). Validated, applied and git-committed.`,
-  obs_config_rollback: (a) => `Roll the ${String(a.kind)} config back to its previous committed version.`,
-  obs_container_restart: (a) => `Restart ${String(a.name)}.`,
-  grafana_dashboard_upsert: () => "Create or replace a Grafana dashboard.",
-  grafana_dashboard_delete: (a) => `Delete Grafana dashboard ${String(a.uid)}.`,
-  grafana_datasource_upsert: () => "Create or replace a Grafana data source.",
-  grafana_datasource_delete: (a) => `Delete Grafana data source ${String(a.uid)}.`,
-  grafana_alert_rule_upsert: () => "Create or replace a Grafana alert rule.",
-  grafana_alert_rule_delete: (a) => `Delete Grafana alert rule ${String(a.uid)}.`,
-  grafana_silence_expire: (a) => `End silence ${String(a.silence_id)} now.`,
-  grafana_user_admin: (a) => `Grafana user admin: ${String(a.action)} ${String(a.login ?? "")}.`,
-  wazuh_restart_agent: (a) => `Restart Wazuh agent ${String(a.agent_id)}.`,
-  wazuh_manager_restart: () => "Restart the Wazuh manager.",
-  kb_save: (a) => `Save "${String(a.title ?? "untitled")}" as a draft ${String(a.kind ?? "note")} in the knowledge base's agent space (runs/agent/…). The curated knowledge base is not touched.`,
-  approval_selftest: () => "Approval self-test: changes nothing, only answers 'approved ok'.",
-};
-
-export function describeAction(tool = "", args: Record<string, unknown> = {}): string {
-  return WHAT[tool]?.(args) ?? `Run ${tool}.`;
-}
-
-function shortArgs(args: Record<string, unknown> = {}): string {
-  const text = JSON.stringify(args, (_key, value) =>
-    typeof value === "string" && value.length > 600 ? `${value.slice(0, 600)}… (${value.length} chars)` : value, 2);
-  return text === "{}" ? "(no arguments)" : text;
-}
-
 /**
- * the upstream UI's approve/decline card, driven by the agent's native interrupt: the run is paused on the server and
- * the tool has not run. Approve resumes it with {approved: true}; Decline cancels the tool.
+ * The upstream UI's approve/decline card, driven by the agent's native interrupt: the run is paused on the server and
+ * the tool has not run. Approve resumes it with {approved: true}; Decline cancels the tool. The arguments are open by
+ * default and never shortened: the card is what the person approves.
  */
 export function ApprovalCard({ interrupts, canApprove, onAnswer }: ApprovalCardProps) {
   const [answer, setAnswer] = useState<"approved" | "declined" | null>(null);
@@ -69,9 +40,15 @@ export function ApprovalCard({ interrupts, canApprove, onAnswer }: ApprovalCardP
           <div key={item.id} className="oa-approval__item">
             <p className="ui-approval__title oa-approval__tool">{item.tool}</p>
             <p className="ui-approval__summary">{describeAction(item.tool, item.args)}</p>
-            <details className="ui-approval__details">
+            <details className="ui-approval__details" open>
               <summary>Exact action</summary>
-              <pre>{shortArgs(item.args)}</pre>
+              {exactArgs(item.args).map(({ name, value, size }) => (
+                <div key={name}>
+                  <p className="oa-approval__arg">{name}{size && ` · ${size}, scroll to read all`}</p>
+                  <pre>{value}</pre>
+                </div>
+              ))}
+              {exactArgs(item.args).length === 0 && <pre>(no arguments)</pre>}
             </details>
           </div>
         ))}
