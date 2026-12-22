@@ -30,6 +30,7 @@ services:
       - ${AGENT_ENV_DIR:-.}/ops.env
     environment:
       OA_APPROVAL_SELFTEST: "${OA_APPROVAL_SELFTEST:-0}"
+      ALLOWED_HOSTS: ${ALLOWED_HOSTS:-}        # public DNS names browsers use for the UI or this port
       CHART_FENCE: chart                      # the UI renders ```chart fences
       STATUS_DIR: /status
       PYTHONDONTWRITEBYTECODE: "1"
@@ -67,6 +68,7 @@ services:
       OA_AGENT_URL: http://agent:8080
       # Host(s) running `tailscale serve`: only their requests may carry Tailscale identity (empty = never)
       TAILSCALE_SERVE_HOSTS: ${TAILSCALE_SERVE_HOSTS:-}
+      ALLOWED_HOSTS: ${ALLOWED_HOSTS:-}
     ports:
       - "${UI_BIND:-127.0.0.1}:${UI_PORT:-8090}:3000"
     depends_on:

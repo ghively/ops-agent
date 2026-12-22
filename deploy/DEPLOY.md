@@ -421,6 +421,8 @@ tailnet only) or `Caddyfile`. Identity rules and header notes: `deploy/exposure/
   IP too, and in compose `TAILSCALE_SERVE_HOSTS` (for a proxy on the same host: the compose network gateway, e.g.
   `172.31.0.1`); map each full tailnet login with `TAILSCALE_USER_MAP` (`alice@example.com=alice`; unmapped logins
   are guests);
+- if browsers use a public DNS name for the UI or the agent's port, list it in `ALLOWED_HOSTS` in the compose `.env`
+  (`*.ts.net`, `*.lan` and similar private names, and IP addresses need nothing);
 - set `GRAFANA_PUBLIC_URL` / `KIWI_PUBLIC_URL` to the URLs browsers use;
 - open the UI from a tailnet device: header shows your mapped user; Approve buttons are enabled.
 

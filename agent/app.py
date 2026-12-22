@@ -174,15 +174,20 @@ app = FastAPI(title=f"{NAME} agent")
 
 
 @app.middleware("http")
-async def json_only_writes(request: Request, call_next):
+async def refuse_other_sites(request: Request, call_next):
     """Every POST must say Content-Type: application/json. A web page on another site can send a "simple" cross-site
     POST (text/plain, form data or no Content-Type) without asking first; a JSON one needs a CORS preflight, which
     this app never grants. So a page a signed-in person happens to visit cannot drive the API with their identity
-    (LAN auto sign-in, for example)."""
+    (LAN auto sign-in, for example). The host name must also be one this app answers to (see host_allowed)."""
+    from fastapi.responses import JSONResponse
+    names = [request.headers.get("host") or ""]
+    names += [n for n in (request.headers.get("x-forwarded-host") or "").split(",") if n.strip()]
+    # The webhook has its own token, and Alertmanager may post to any name the owner gave this host.
+    if request.url.path != "/alerts/webhook" and not all(map(host_allowed, names)):
+        return JSONResponse({"detail": "this host name is not in ALLOWED_HOSTS"}, status_code=403)
     if request.method not in ("GET", "HEAD", "OPTIONS"):
         ctype = (request.headers.get("content-type") or "").split(";")[0].strip().lower()
         if ctype != "application/json":
-            from fastapi.responses import JSONResponse
             return JSONResponse({"detail": "Content-Type must be application/json"}, status_code=415)
     return await call_next(request)
 panels.init_db()
@@ -204,6 +209,23 @@ GUEST_TOOLS = [kb_search, kb_read, service_status, *MLWIKI_TOOLS]
 
 def _csv(name: str) -> list[str]:
     return [x.strip() for x in os.environ.get(name, "").split(",") if x.strip()]
+
+
+# Host names this app answers to. A page on another site can point its own domain at this address (DNS rebinding) and
+# would then count as "same origin", so a name from public DNS must be listed in ALLOWED_HOSTS ("ops.example.com", or
+# ".example.com" for every name below it). Always accepted: IP addresses, names without a dot (localhost, container
+# names, MagicDNS short names) and suffixes that no outsider can register or point elsewhere.
+# ui/apps/app/src/lib/allowed-host.ts is the same rule for the UI.
+ALLOWED_HOSTS = tuple(h.lower() for h in _csv("ALLOWED_HOSTS"))
+LOCAL_SUFFIXES = (".localhost", ".local", ".localdomain", ".lan", ".home", ".home.arpa", ".internal", ".ts.net",
+                  ".test", ".example", ".invalid")
+
+
+def host_allowed(host: str) -> bool:
+    name = re.sub(r":\d+$", "", host.strip().lower()).rstrip(".")
+    if re.fullmatch(r"[a-z0-9_-]+", name) or _ip(name) is not None or name.endswith(LOCAL_SUFFIXES):
+        return True
+    return bool(name) and any(name == h or (h.startswith(".") and name.endswith(h)) for h in ALLOWED_HOSTS)
 
 
 # Identity (no login screen). All of it is site configuration; every default is "off" (guest), never a site value.

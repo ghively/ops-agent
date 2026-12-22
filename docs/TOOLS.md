@@ -88,7 +88,7 @@ Check whether the platform's services answer their health endpoints right now (r
 |---|---|---|---|
 | `service` | str | 'all' | one service name, or "all". |
 
-#### `approval_selftest`  (agent/app.py:301)
+#### `approval_selftest`  (agent/app.py:323)
 
 Harmless test of the approval card (needs approval): changes nothing, only answers 'approved ok'.
 
@@ -449,29 +449,29 @@ MLWiki: which ML categories cover a topic, where each stands today and what is s
 
 ## Agent HTTP endpoints (`agent/app.py`)
 
-Every POST must have `Content-Type: application/json` (else 415), so a cross-site page cannot send one without a CORS preflight, which the agent never grants.
+Every POST must have `Content-Type: application/json` (else 415), so a cross-site page cannot send one without a CORS preflight, which the agent never grants. Requests for a public host name that is not in `ALLOWED_HOSTS` get 403 (except `/alerts/webhook`, which has its own token).
 
 Identity order (`user_of`): bearer token from `AGENT_USERS` -> `Tailscale-User-Login` header (the full login, mapped through `TAILSCALE_USER_MAP`; unmapped = guest) -> `LAN_AUTO_USER` for a client address in `LAN_AUTO_NETS` (X-Forwarded-For honoured only from `TRUSTED_PROXIES`) -> `guest`.
 
 | Method | Path | Handler | Params | Auth | Notes |
 |---|---|---|---|---|---|
-| GET | `/` | `page` (app.py:423) |  | none | classic single-page chat (HTML) |
-| POST | `/agui` | `PerUserAgents (ag-ui-strands)` (app.py:408) | RunAgentInput (AG-UI) | identity via agui_identity; guests get GUEST_TOOLS only | AG-UI stream: text, tool steps, approval interrupts |
-| POST | `/alerts/webhook` | `alerts_webhook` (app.py:504) |  | Bearer ALERT_WEBHOOK_TOKEN | Alertmanager webhook receiver (stores alerts for the inbox) |
-| POST | `/chat` | `chat` (app.py:533) | body | identity resolved; guests get no stored conversation | classic chat turn (read-only tools; guests: GUEST_TOOLS); body {message, session?} |
-| GET | `/health` | `health` (app.py:418) |  | none | liveness + model route name |
-| GET | `/history` | `history` (app.py:516) |  | identity resolved; guests get no stored conversation | the caller's past classic-chat sessions |
-| GET | `/panel/alerts` | `panel_alerts` (app.py:448) |  | 403 for guests (needs token / Tailscale / LAN identity) | alert inbox: Alertmanager/Grafana firing + Wazuh + webhook history + checks |
-| GET | `/panel/audit` | `panel_audit` (app.py:479) |  | 403 for guests (needs token / Tailscale / LAN identity) | approval audit log (decision, result, undo hint) |
-| GET | `/panel/chart` | `panel_chart` (app.py:494) | query, minutes, step | 403 for guests (needs token / Tailscale / LAN identity) | PromQL range query as chart JSON |
-| GET | `/panel/checks` | `panel_checks` (app.py:453) |  | 403 for guests (needs token / Tailscale / LAN identity) | last results of the scheduled checks |
-| POST | `/panel/checks/run` | `panel_checks_run` (app.py:458) |  | 403 for guests (needs token / Tailscale / LAN identity) | run all scheduled checks now |
-| GET | `/panel/map` | `panel_map` (app.py:484) |  | 403 for guests (needs token / Tailscale / LAN identity) | service map nodes/edges with live probe results (15 s cache) |
-| POST | `/panel/silence` | `panel_silence` (app.py:471) | body | 403 for guests (needs token / Tailscale / LAN identity) | Retired: the panel's Silence button no longer posts a silence. It asks the assistant, which calls |
-| POST | `/panel/slash` | `panel_slash` (app.py:499) | body | 403 for guests (needs token / Tailscale / LAN identity) | slash commands answered without the model |
-| GET | `/panel/spend` | `panel_spend` (app.py:489) |  | 403 for guests (needs token / Tailscale / LAN identity) | LiteLLM virtual-key spend vs budget (/key/info) |
-| GET | `/status` | `status` (app.py:428) |  | none | probe every SERVICES_JSON URL |
-| GET | `/whoami` | `whoami` (app.py:412) |  | identity resolved (guest allowed) | identity the agent resolved for this request |
+| GET | `/` | `page` (app.py:445) |  | none | classic single-page chat (HTML) |
+| POST | `/agui` | `PerUserAgents (ag-ui-strands)` (app.py:430) | RunAgentInput (AG-UI) | identity via agui_identity; guests get GUEST_TOOLS only | AG-UI stream: text, tool steps, approval interrupts |
+| POST | `/alerts/webhook` | `alerts_webhook` (app.py:526) |  | Bearer ALERT_WEBHOOK_TOKEN | Alertmanager webhook receiver (stores alerts for the inbox) |
+| POST | `/chat` | `chat` (app.py:555) | body | identity resolved; guests get no stored conversation | classic chat turn (read-only tools; guests: GUEST_TOOLS); body {message, session?} |
+| GET | `/health` | `health` (app.py:440) |  | none | liveness + model route name |
+| GET | `/history` | `history` (app.py:538) |  | identity resolved; guests get no stored conversation | the caller's past classic-chat sessions |
+| GET | `/panel/alerts` | `panel_alerts` (app.py:470) |  | 403 for guests (needs token / Tailscale / LAN identity) | alert inbox: Alertmanager/Grafana firing + Wazuh + webhook history + checks |
+| GET | `/panel/audit` | `panel_audit` (app.py:501) |  | 403 for guests (needs token / Tailscale / LAN identity) | approval audit log (decision, result, undo hint) |
+| GET | `/panel/chart` | `panel_chart` (app.py:516) | query, minutes, step | 403 for guests (needs token / Tailscale / LAN identity) | PromQL range query as chart JSON |
+| GET | `/panel/checks` | `panel_checks` (app.py:475) |  | 403 for guests (needs token / Tailscale / LAN identity) | last results of the scheduled checks |
+| POST | `/panel/checks/run` | `panel_checks_run` (app.py:480) |  | 403 for guests (needs token / Tailscale / LAN identity) | run all scheduled checks now |
+| GET | `/panel/map` | `panel_map` (app.py:506) |  | 403 for guests (needs token / Tailscale / LAN identity) | service map nodes/edges with live probe results (15 s cache) |
+| POST | `/panel/silence` | `panel_silence` (app.py:493) | body | 403 for guests (needs token / Tailscale / LAN identity) | Retired: the panel's Silence button no longer posts a silence. It asks the assistant, which calls |
+| POST | `/panel/slash` | `panel_slash` (app.py:521) | body | 403 for guests (needs token / Tailscale / LAN identity) | slash commands answered without the model |
+| GET | `/panel/spend` | `panel_spend` (app.py:511) |  | 403 for guests (needs token / Tailscale / LAN identity) | LiteLLM virtual-key spend vs budget (/key/info) |
+| GET | `/status` | `status` (app.py:450) |  | none | probe every SERVICES_JSON URL |
+| GET | `/whoami` | `whoami` (app.py:434) |  | identity resolved (guest allowed) | identity the agent resolved for this request |
 
 ### UI proxy allowlist (`ui/apps/app/src/app/api/agent/[...path]/route.ts`)
 
@@ -539,6 +539,7 @@ Full descriptions and examples: `config/agent/agent.env.example`, `config/agent/
 | `AGENT_USERS` | agent/app.py:50 |
 | `ALERTMANAGER_URL` | agent/ops_tools.py:22 |
 | `ALERT_WEBHOOK_TOKEN` | agent/panels.py:236 |
+| `ALLOWED_HOSTS` | ui/apps/app/src/lib/allowed-host.ts:11 |
 | `ASSISTANT_NAME` | agent/panels.py:21 |
 | `BACKUP_LOKI_SELECTOR` | agent/panels.py:28 |
 | `BACKUP_NOTE` | agent/panels.py:30 |
@@ -562,7 +563,7 @@ Full descriptions and examples: `config/agent/agent.env.example`, `config/agent/
 | `KIWI_PUBLIC_URL` | agent/panels.py:24 |
 | `KIWI_RUNS_KEY` | agent/kb_save.py:14 |
 | `KIWI_URL` | agent/app.py:44, agent/kb_save.py:13 |
-| `LAN_AUTO_USER` | agent/app.py:221 |
+| `LAN_AUTO_USER` | agent/app.py:243 |
 | `LITELLM_KEY` | agent/app.py:47 |
 | `LITELLM_URL` | agent/app.py:46 |
 | `LOKI_URL` | agent/ops_tools.py:21 |
@@ -570,7 +571,7 @@ Full descriptions and examples: `config/agent/agent.env.example`, `config/agent/
 | `MODE` | obs-operator/obs_operator.py:15 |
 | `NEXT_PUBLIC_KIWI_URL` | ui/apps/app/src/lib/oa-api.ts:47 |
 | `OA_AGENT_URL` | ui/apps/app/src/lib/copilotkit-runtime-options.ts:7 |
-| `OA_APPROVAL_SELFTEST` | agent/app.py:297 |
+| `OA_APPROVAL_SELFTEST` | agent/app.py:319 |
 | `OBS_BIND` | obs-operator/obs_operator.py:23 |
 | `OBS_OPERATOR_TOKEN` | agent/ops_tools.py:132, agent/ops_tools.py:156, agent/ops_tools.py:172, obs-operator/obs_operator.py:16 |
 | `OBS_OPERATOR_URL` | agent/ops_tools.py:24 |

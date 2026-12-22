@@ -134,6 +134,47 @@ def test_cross_site_style_posts_are_refused(client, posted, ctype):  # noqa: F81
     assert posted == []
 
 
+# ---- host names (a page can point its own domain at this address) ------------------------------------------------
+# ui/apps/app/src/__tests__/same-origin.test.ts checks the same names for the UI.
+LOCAL_HOSTS = ["127.0.0.1:8080", "localhost:8080", "[::1]:8080", "10.0.0.25:8080", "agent:8080", "ops-host:8081",
+               "ops-host.tail1234.ts.net:8081", "agent.ops.example.lan", "ops.local", "OPS.HOME.ARPA."]
+PUBLIC_HOSTS = ["rebind.example.com:8080", "ts.net.example.com", "10.0.0.25.example.com", ""]
+
+
+@pytest.mark.parametrize("host", LOCAL_HOSTS)
+def test_loopback_tailscale_and_private_names_work_without_settings(client, host):  # noqa: F811
+    assert client.get("/whoami", headers={"Host": host}).status_code == 200
+
+
+@pytest.mark.parametrize("host", PUBLIC_HOSTS)
+def test_unlisted_public_names_are_refused(client, monkeypatch, host):  # noqa: F811
+    monkeypatch.setattr(app, "LAN_USER", "lan")
+    monkeypatch.setattr(app, "LAN_NETS", [app.ipaddress.ip_network("10.0.0.0/24")])
+    for path in ("/whoami", "/panel/audit", "/"):
+        assert client.get(path, headers={"Host": host}).status_code == 403
+    assert client.post("/agui", json={}, headers={"Host": host}).status_code == 403
+
+
+def test_a_proxy_that_rewrites_host_is_judged_by_x_forwarded_host(client):  # noqa: F811
+    headers = {"Host": "127.0.0.1:8080", "X-Forwarded-Host": "rebind.example.com"}
+    assert client.get("/whoami", headers=headers).status_code == 403
+    assert client.get("/whoami", headers={**headers, "X-Forwarded-Host": "ops.example.lan"}).status_code == 200
+
+
+def test_listed_public_names_work(client, monkeypatch):  # noqa: F811
+    monkeypatch.setattr(app, "ALLOWED_HOSTS", ("ops.example.com", ".corp.example.com"))
+    seen = {h: client.get("/whoami", headers={"Host": h}).status_code
+            for h in ("ops.example.com:443", "a.corp.example.com", "corp.example.com", "notops.example.com")}
+    assert seen == {"ops.example.com:443": 200, "a.corp.example.com": 200, "corp.example.com": 403, "notops.example.com": 403}
+
+
+def test_the_webhook_keeps_working_under_any_name(client, monkeypatch):  # noqa: F811
+    monkeypatch.setenv("ALERT_WEBHOOK_TOKEN", "hook")
+    headers = {"Host": "agent.example.com:8080", "Authorization": "Bearer hook"}
+    assert client.post("/alerts/webhook", json={"alerts": []}, headers=headers).status_code == 200
+    assert client.post("/alerts/webhook", json={}, headers={**headers, "Authorization": "Bearer no"}).status_code == 401
+
+
 def test_old_panel_silence_endpoint_is_retired_and_sends_nothing(client, posted):  # noqa: F811
     resp = client.post("/panel/silence", json={"alertmanager": "grafana", "matchers": {"alertname": "X"}}, headers=ALICE)
     assert resp.status_code == 410

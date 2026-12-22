@@ -1,5 +1,6 @@
 import { NextRequest } from "next/server";
 import { agentBaseUrl, identityHeaders } from "@/lib/copilotkit-runtime-options";
+import { refuseUnknownHost } from "@/lib/allowed-host";
 import { refuseCrossSite } from "@/lib/same-origin";
 
 // Model-free agent endpoints the UI panels use. Nothing else is proxied; the browser never talks to the agent.
@@ -9,6 +10,8 @@ const POST_ALLOWED = new Set(["panel/slash", "panel/checks/run"]);
 async function forward(req: NextRequest, path: string, method: "GET" | "POST") {
   const allowed = method === "GET" ? GET_ALLOWED : POST_ALLOWED;
   if (!allowed.has(path)) return Response.json({ error: "not found" }, { status: 404 });
+  const unknown = refuseUnknownHost(req.headers);  // reads too: the panels show logs, alerts and the audit log
+  if (unknown) return Response.json({ error: unknown[1] }, { status: unknown[0] });
   let body: string | undefined;
   if (method === "POST") {
     // State-changing: JSON from this same origin only (see lib/same-origin.ts).

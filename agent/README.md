@@ -56,7 +56,8 @@ the peer. `GET /whoami` returns `{user, client}`. The header and proxy rules hav
   and a native AG-UI `resume`, checks each interrupt against the pending table (same user and thread) and writes the
   audit row; any resume entry it did not check is dropped.
 - Every POST needs `Content-Type: application/json` (415 otherwise), so a page on another site cannot drive the API
-  with a visitor's identity without a CORS preflight, which the agent never grants.
+  with a visitor's identity without a CORS preflight, which the agent never grants. Requests for a public host name that
+  is not in `ALLOWED_HOSTS` get 403 (details: `deploy/exposure/README.md`).
 - **Scheduled checks** (`checks.py`, asyncio loop in the agent, no model calls): optional backup / disk / KiwiFS
   coverage / off-box snapshots read from `STATUS_DIR` (hourly; you supply the files, shapes in `checks.py`) and TLS
   expiry of `TLS_ENDPOINTS` (daily). Results are deduped OK/WARN/FAIL items in sqlite, shown in the Alerts panel and

@@ -12,7 +12,8 @@ Browser → Next.js (`ops-ui` container) → `/api/copilotkit` (CopilotKit runti
 `http://agent:8080/agui` inside the compose network.
 Panels call `/api/agent/<path>`: an allow-list proxy to the agent's model-free endpoints (`src/app/api/agent/[...path]/route.ts`).
 The browser never talks to the agent directly. Both POST routes refuse requests that are not JSON or not from this
-same origin (`src/lib/same-origin.ts`), so another web page cannot act with a visitor's network identity.
+same origin (`src/lib/same-origin.ts`), and every API route refuses a public host name that is not in `ALLOWED_HOSTS`
+(`src/lib/allowed-host.ts`), so another web page cannot act with a visitor's network identity.
 
 ## Features
 - Streaming answers, live tool steps (`components/tool-rendering.tsx`; declined tools show "declined, nothing changed").

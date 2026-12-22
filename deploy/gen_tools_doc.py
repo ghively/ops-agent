@@ -415,7 +415,8 @@ def render(agent: Path, ui: Path, obs: Path) -> str:
 
     out += ["## Agent HTTP endpoints (`agent/app.py`)", "",
             "Every POST must have `Content-Type: application/json` (else 415), so a cross-site page cannot send one "
-            "without a CORS preflight, which the agent never grants.", "",
+            "without a CORS preflight, which the agent never grants. Requests for a public host name that is not in "
+            "`ALLOWED_HOSTS` get 403 (except `/alerts/webhook`, which has its own token).", "",
             "Identity order (`user_of`): bearer token from `AGENT_USERS` -> `Tailscale-User-Login` header (the full "
             "login, mapped through `TAILSCALE_USER_MAP`; unmapped = guest) -> "
             "`LAN_AUTO_USER` for a client address in `LAN_AUTO_NETS` (X-Forwarded-For honoured only from "
