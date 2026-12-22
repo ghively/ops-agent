@@ -1,6 +1,8 @@
 """Scheduled checks: snapshot checks are optional, and a present snapshot is read as documented in checks.py."""
+import asyncio
 import json
 import os
+import sqlite3
 import time
 
 import checks
@@ -34,3 +36,33 @@ def test_stale_snapshot_fails(tmp_path, monkeypatch):
     os.utime(p)
     [item] = checks.check_kiwi()
     assert item["state"] == "FAIL" and "old" in item["reason"]
+
+
+def test_backup_snapshot_without_guests_says_so(tmp_path, monkeypatch):
+    monkeypatch.setattr(checks, "STATUS_DIR", str(tmp_path))
+    (tmp_path / "backup.json").write_text(json.dumps({"generated": time.time(), "jobs": [{"id": 1}], "guests": []}))
+    [item] = checks.check_backup()
+    assert item["state"] == "FAIL" and "no guests" in item["reason"]
+
+
+def test_scheduler_survives_a_database_error_and_tries_again(monkeypatch):
+    runs = []
+
+    def run(names):
+        runs.append(names[0])
+        if len(runs) == 1:
+            raise sqlite3.OperationalError("database is locked")
+
+    monkeypatch.setattr(checks, "run", run)
+    monkeypatch.setattr(checks, "CHECKS", {"disk": (None, 3600), "tls": (None, 3600)})
+    real_sleep = asyncio.sleep
+
+    async def few_minutes():
+        monkeypatch.setattr(checks.asyncio, "sleep", lambda _s: real_sleep(0.01))
+        task = asyncio.create_task(checks.scheduler())
+        await real_sleep(0.3)
+        assert not task.done()
+        task.cancel()
+
+    asyncio.run(few_minutes())
+    assert runs == ["disk", "tls", "disk"], "the failed check runs again, the stored one waits for its interval"

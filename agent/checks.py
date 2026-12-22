@@ -108,13 +108,14 @@ def check_backup():
     if not jobs and len(never) == len(guests):
         state, reason = "FAIL", (f"No vzdump backup jobs exist and none of the {len(guests)} guests has a backup "
                                  f"(no vzdump task, no archive on {', '.join(value['storages']) or 'any storage'}).")
+    elif not guests:
+        state, reason = "FAIL", f"{len(jobs)} job(s), but the snapshot lists no guests."
     elif never:
         state, reason = "FAIL", f"{len(jobs)} job(s); never backed up: {', '.join(map(str, never))}."
     elif old:
         state, reason = "WARN", f"{len(jobs)} job(s); newest backup older than {BACKUP_WARN_H} h: {', '.join(map(str, old))}."
     else:
-        newest = min(good.values())
-        state, reason = "OK", f"{len(jobs)} job(s); every guest backed up, oldest latest backup {_ago(newest)}."
+        state, reason = "OK", f"{len(jobs)} job(s); every guest backed up, oldest latest backup {_ago(min(good.values()))}."
     return [{"id": "backup", "title": "Backups", "state": state, "reason": reason, "value": value}]
 
 
@@ -262,8 +263,10 @@ async def scheduler():
     await asyncio.sleep(15)
     while True:
         due = [n for n, (_, every) in CHECKS.items() if time.time() - last.get(n, 0) >= every]
-        if due:
-            await asyncio.to_thread(run, due)
-            for n in due:
+        for n in due:
+            try:
+                await asyncio.to_thread(run, [n])
                 last[n] = time.time()
+            except Exception as e:  # noqa: BLE001  (a locked database, say: this check runs again next minute)
+                print(f"scheduled check {n} not stored: {type(e).__name__}: {e}", flush=True)
         await asyncio.sleep(60)
