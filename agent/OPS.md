@@ -57,6 +57,13 @@ Destructive: in `DESTRUCTIVE`, each needs approval (these 16 plus `kb_save`, whi
 tool that writes to a backend is missing from this set. Guests get none of the ops tools, only the knowledge-base
 tools and `service_status` (`GUEST_TOOLS` in `app.py`).
 
+The config tools and `grafana_dashboard_upsert` replace whole files, so the matching read tools return the whole file. Above
+60,000 characters they return a cut copy, and the agent refuses to replace that file or dashboard. The model must also be
+able to write the file back in one answer: raise `AGENT_MAX_TOKENS` for larger ones.
+
+`grafana_user_admin` `create_user` sets a random password that nobody sees. A Grafana server admin then sets the user's
+first password in Grafana.
+
 Config kinds for `obs_config_*`: `prometheus`, `rules` (`/opt/stack/rules/ops.yml`), `alertmanager`, `loki`, `promtail`.
 
 Not built: `grafana_panel_image` (needs Grafana's image-renderer plugin); Wazuh active response (it can block IPs or

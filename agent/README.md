@@ -25,14 +25,15 @@ No login screen (`app.user_of`), in this order (all variables in agent.env; ever
 3. **LAN auto sign-in**: no token, no header and a real client address in `LAN_AUTO_NETS` → `LAN_AUTO_USER`;
 4. otherwise `guest` (also tailnet clients without a Tailscale header). Guests get only `kb_search`, `kb_read`,
    `service_status` and the MLWiki tools (`GUEST_TOOLS`: no logs, metrics, Wazuh alerts, configs or user lists), no
-   panels except `/status`, and no stored conversation.
+   panels except `/status`. Their `/chat` requests are not stored; a guest chat in the UI is stored under its own random
+   thread id, like any other.
 
 Real client address: the TCP peer, or, while the peer is a trusted proxy (`TRUSTED_PROXIES`: the UI container and the
 host running `tailscale serve` / a reverse proxy), the next `X-Forwarded-For` hop from the right. The UI runs
 `apps/app/ops-server.cjs` (wraps Next's standalone `server.js`), which stamps every request with its real TCP peer
 (`X-Oa-Peer`, client copies overwritten). The UI forwards `Tailscale-User-Login` and the incoming `X-Forwarded-For`
 only when that peer is a serve host (`TAILSCALE_SERVE_HOSTS` on the UI container; empty = never), and always appends
-the peer. `GET /whoami` returns `{user, client}`. The header and proxy rules have no automated tests; check them with
+the peer. `GET /whoami` returns `{user, client, token}` (`token`: a valid bearer token was sent). The header and proxy rules have no automated tests; check them with
 `/whoami` from each kind of client after you set them up.
 
 ## Model, knowledge, tools
@@ -48,10 +49,11 @@ the peer. `GET /whoami` returns `{user, client}`. The header and proxy rules hav
 - **Approval**: the DESTRUCTIVE tools (`ops_tools.DESTRUCTIVE`: 16 ops tools, including `grafana_silence_create`, plus
   `kb_save`) exist only on `POST /agui`, and only for signed-in users. Each has `ToolBehavior(interrupt_on_call=True)`:
   ag-ui-strands pauses the run before the tool runs; the agent forwards that as CopilotKit's `on_interrupt` event (the
-  Approve/Decline card); the next run resumes with `{approved: true|false}`. Decline = the tool is cancelled. Every
+  Approve/Decline card); the next run resumes with `{approved: true|false}`. Decline = the tool is cancelled. Only the
+  user who got the card can answer it, once; an approval on a card older than 24 hours counts as a decline. Every
   decision and its result go to the audit log.
-- `POST /chat` (classic page, e2e) has **read-only tools only**, and guests get only `GUEST_TOOLS` there too. Guests
-  get no stored conversation: each guest request starts fresh.
+- `POST /chat` (classic page, e2e) has **read-only tools only**, and guests get only `GUEST_TOOLS` there too. Each
+  guest request to it starts fresh. The page has a Sign in button for a token from `AGENT_USERS`.
 - Every approval is audited: `_resume_entries` builds the resume for both CopilotKit's `forwardedProps.command.resume`
   and a native AG-UI `resume`, checks each interrupt against the pending table (same user and thread) and writes the
   audit row; any resume entry it did not check is dropped.

@@ -1,6 +1,7 @@
 """The approval bridge through the real /agui endpoint, guest limits, and identity checks on the panels.
 A fake model, a FastAPI TestClient, no network."""
 import json
+from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
@@ -170,3 +171,24 @@ def test_guests_do_not_share_a_conversation(client, monkeypatch):
     assert client.post("/chat", json={"message": "my secret question"}).status_code == 200
     history = client.get("/history").json()
     assert history["messages"] == []
+
+
+def test_whoami_says_whether_the_token_named_a_user(client):
+    assert client.get("/whoami", headers=ALICE).json()["token"] is True
+    wrong = client.get("/whoami", headers={"Authorization": "Bearer nope"}).json()
+    assert (wrong["user"], wrong["token"]) == ("guest", False)
+
+
+def test_classic_page_offers_sign_in_and_checks_the_token():
+    page = Path(app.__file__).with_name("index.html").read_text()
+    script = page.split("<script>")[1]
+    assert 'id="sign"' in page and '$("sign").onclick' in script
+    assert script.count("showGate(") >= 2, "defined and called"
+    gate = script.split('$("gateForm").onsubmit')[1].split("};")[0]
+    assert 'api("whoami")' in gate and "me.token" in gate
+
+
+def test_sessions_of_different_users_never_share_a_name():
+    ids = {app._session_id(u, t) for u, t in [("ann", "marie-1234"), ("ann-marie", "1234"), ("ann marie", "1234"),
+                                              ("annmarie", "1234"), ("ann.marie", "1234")]}
+    assert len(ids) == 5

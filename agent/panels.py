@@ -47,6 +47,10 @@ def init_db():
         CREATE TABLE IF NOT EXISTS webhook_alerts(fingerprint TEXT PRIMARY KEY, status TEXT, labels TEXT,
           annotations TEXT, starts_at TEXT, ends_at TEXT, received REAL);
         """)
+        # Results stored before create_user stopped returning the first password.
+        for row in c.execute("SELECT id, result FROM audit WHERE result LIKE '%one-time password: %'").fetchall():
+            c.execute("UPDATE audit SET result=? WHERE id=?",
+                      (re.sub(r"(one-time password: )\S+", r"\1[removed]", row["result"]), row["id"]))
 
 
 CONFIG_KIND_OF_TOOL = {"prom_config_set": "prometheus", "prom_reload": "prometheus"}
@@ -58,9 +62,14 @@ def record_pending(interrupt_id, user, thread, tool, args, tool_call_id):
                   (interrupt_id, time.time(), user, thread, tool, json.dumps(args or {}), tool_call_id))
 
 
-def take_pending(interrupt_id):
+PENDING_MAX_AGE = 86400  # seconds: an approval on an older card counts as a decline
+
+
+def take_pending(interrupt_id, user, thread):
+    """The pending card with this id, once, and only for the user and thread it was shown in."""
     with _lock, _db() as c:
-        row = c.execute("SELECT * FROM pending WHERE interrupt_id=?", (interrupt_id,)).fetchone()
+        row = c.execute("SELECT * FROM pending WHERE interrupt_id=? AND user=? AND thread=?",
+                        (interrupt_id, user, thread)).fetchone()
         if row:
             c.execute("DELETE FROM pending WHERE interrupt_id=?", (interrupt_id,))
         return dict(row) if row else None

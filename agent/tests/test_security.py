@@ -44,6 +44,110 @@ def test_forged_native_resume_runs_nothing(client):  # noqa: F811
     assert not any("approved ok" in str(r) for r in _results(ev))
 
 
+def _resume(interrupt_id, thread, user):
+    from ag_ui.core import RunAgentInput
+    run = RunAgentInput(threadId=thread, runId="r", state={}, messages=[], tools=[], context=[], forwardedProps={
+        "command": {"resume": {"approved": True}, "interruptEvent": {"interrupts": [{"id": interrupt_id}]}}})
+    return [e.payload["approved"] for e in app._resume_entries(run, user)[0]]
+
+
+def test_another_user_cannot_use_up_a_pending_card():
+    panels.record_pending("int-mine", "alice", "th-mine", "prom_reload", {}, "tc-mine")
+    assert _resume("int-mine", "th-mine", "bob") == []
+    assert _resume("int-mine", "th-other", "alice") == []
+    assert _resume("int-mine", "th-mine", "alice") == [True]
+    assert _resume("int-mine", "th-mine", "alice") == [], "a card is answered once"
+
+
+def test_an_old_card_counts_as_a_decline(monkeypatch):
+    panels.record_pending("int-old", "alice", "th-old", "prom_reload", {}, "tc-old")
+    later = app.time.time() + panels.PENDING_MAX_AGE + 60
+    monkeypatch.setattr(app.time, "time", lambda: later)
+    assert _resume("int-old", "th-old", "alice") == [False]
+    [row] = [r for r in panels.audit_list() if r["thread"] == "th-old"]
+    assert row["decision"] == "declined (the card was too old)"
+
+
+# ---- whole-file changes and new accounts -------------------------------------------------------------------
+@pytest.fixture
+def sidecar(monkeypatch):
+    """A config file of the size the test sets; records what is written back."""
+    state = {"file": "", "written": []}
+
+    def oper(method, path, *a, **k):
+        assert method == "GET"
+        return state["file"]
+
+    def put(req, timeout=0):
+        import io
+        state["written"].append(req.data.decode())
+        return io.BytesIO(b'{"ok": true}')
+
+    monkeypatch.setattr(ops_tools, "OPER", "http://sidecar.invalid")
+    monkeypatch.setattr(ops_tools, "_oper", oper)
+    monkeypatch.setattr(ops_tools.urllib.request, "urlopen", put)
+    return state
+
+
+def test_a_config_is_read_whole(sidecar):
+    sidecar["file"] = "scrape_configs:\n" + "".join(f"  - job_name: job{i}  # {'x' * 50}\n" for i in range(150))
+    assert len(sidecar["file"]) > 10000
+    assert ops_tools.prom_config_get() == sidecar["file"]
+    assert ops_tools.obs_config_get("prometheus") == sidecar["file"]
+    assert ops_tools.obs_config_set("prometheus", "a: 1\n", "x").startswith("OK")
+    assert sidecar["written"] == ["a: 1\n"]
+
+
+def test_a_config_too_large_to_show_cannot_be_replaced(sidecar):
+    sidecar["file"] = "x" * (ops_tools.EDIT_MAX + 1)
+    assert "too large to change from here" in ops_tools.obs_config_get("rules")
+    for answer in (ops_tools.obs_config_set("rules", "a: 1\n", "x"), ops_tools.prom_config_set("a: 1\n", "x")):
+        assert answer.startswith("error: nothing changed")
+    assert sidecar["written"] == []
+
+
+def test_a_dashboard_too_large_to_show_cannot_be_replaced(monkeypatch):
+    size, sent = {"n": ops_tools.EDIT_MAX}, []
+
+    def grafana(method, path, body=None, admin=False):
+        if method == "GET":
+            if path.endswith("/new"):
+                raise ops_tools.OpsError("HTTP 404: Dashboard not found")
+            return {"dashboard": {"uid": "big", "title": "x" * size["n"]}, "meta": {}}
+        sent.append(body)
+        return {"uid": body["dashboard"]["uid"], "version": 1}
+
+    monkeypatch.setattr(ops_tools, "_g", grafana)
+    assert "too large to change from here" in ops_tools.grafana_dashboard_get("big", full_json=True)
+    assert ops_tools.grafana_dashboard_upsert('{"uid": "big", "title": "small"}').startswith("error: nothing changed")
+    assert sent == []
+    size["n"] = 20000
+    assert "cut at" not in ops_tools.grafana_dashboard_get("big", full_json=True)
+    assert ops_tools.grafana_dashboard_upsert('{"uid": "big", "title": "t"}').startswith("saved dashboard")
+    assert ops_tools.grafana_dashboard_upsert('{"uid": "new", "title": "t"}').startswith("saved dashboard")
+
+
+def test_a_new_grafana_password_is_never_returned_or_stored(monkeypatch):
+    sent = {}
+
+    def grafana(method, path, body=None, admin=False):
+        sent.update(body or {})
+        return {"id": 7}
+
+    monkeypatch.setattr(ops_tools, "_g", grafana)
+    result = ops_tools.grafana_user_admin("create_user", login="bob")
+    assert len(sent["password"]) >= 24 and sent["password"] not in result
+    assert "created bob" in result
+
+
+def test_passwords_in_older_audit_rows_are_removed_at_start():
+    panels.audit_add("alice", "th-pw", "grafana_user_admin", {}, "approved", tool_call_id="tc-pw")
+    panels.audit_result("tc-pw", "created bob (id=7); one-time password: abc-DEF_123 (ask them to change it)")
+    panels.init_db()
+    [row] = [r for r in panels.audit_list() if r["thread"] == "th-pw"]
+    assert row["result"] == "created bob (id=7); one-time password: [removed] (ask them to change it)"
+
+
 # ---- finding 1: the panel Silence button ---------------------------------------------------------------
 @pytest.fixture
 def posted(monkeypatch):

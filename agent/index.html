@@ -113,6 +113,7 @@ textarea::placeholder{color:var(--muted)}
 .gate input{width:100%;background:var(--bg-field);border:0;border-radius:10px;padding:12px 14px;color:var(--text);font:15px var(--font);outline:0}
 .gate input:focus{box-shadow:0 0 0 2px var(--accent)}
 .gate button{margin-top:12px;width:100%;background:var(--accent-strong);border-radius:10px;padding:11px;font-weight:500}
+.gate button.plain{background:none;color:var(--muted);margin-top:4px}
 .gate .av{margin:0 auto}
 .gate .bad{color:var(--bad);font-size:13px;min-height:18px;margin-top:8px}
 @media (max-width:768px){
@@ -135,7 +136,7 @@ textarea::placeholder{color:var(--muted)}
   <div class="av"><svg><use href="#i-bot"/></svg></div>
   <h2>Ops agent</h2><p>Paste your access token. It stays in this browser.</p>
   <input id="tok" type="password" autocomplete="current-password" placeholder="Access token" aria-label="Access token">
-  <button type="submit">Sign in</button><div class="bad" id="gateErr"></div>
+  <button type="submit">Sign in</button><button type="button" id="gateCancel" class="plain">Cancel</button><div class="bad" id="gateErr"></div>
 </form></div>
 
 <div class="app" id="app">
@@ -155,7 +156,7 @@ textarea::placeholder{color:var(--muted)}
       <div class="section"><span>Try asking</span></div>
       <div id="sideSuggest"></div>
     </div>
-    <div class="side-foot"><span>DeepSeek V4.1 Flash · KiwiFS</span></div>
+    <div class="side-foot"><span>Read-only chat</span><button class="link" id="sign">Sign in</button></div>
   </aside>
   <main class="chat">
     <header class="chat-head">
@@ -254,10 +255,11 @@ async function loadStatus() {
         "</span><small>" + (s.up ? (ms ? esc(ms) + " ms" : "up") : "down") + "</small></div>";
     }).join("");
     $("agentDot").classList.remove("off");
-  } catch (e) { if (e.message !== "unauthorized") { $("svcs").innerHTML = '<div class="svc down"><i></i><span>Status unavailable</span></div>'; $("agentDot").classList.add("off"); } }
+  } catch (e) { $("svcs").innerHTML = '<div class="svc down"><i></i><span>Status unavailable</span></div>'; $("agentDot").classList.add("off"); }
   $("svcs").style.opacity = 1;
 }
 async function loadHistory() {
+  $("sign").textContent = tok ? "Sign out" : "Sign in";
   try {
     const h = await api("history");
     $("who").textContent = "signed in as " + h.user;
@@ -265,7 +267,7 @@ async function loadHistory() {
     if (!h.messages.length) return emptyState();
     h.messages.forEach(m => bubble(m.role, m.text, {history: true}));
     $("lastPreview").textContent = plain(h.messages[h.messages.length - 1].text);
-  } catch (e) { if (e.message !== "unauthorized") emptyState(); }
+  } catch (e) { emptyState(); }
 }
 
 async function ask(text) {
@@ -280,7 +282,7 @@ async function ask(text) {
     const j = await api("chat", {method: "POST", body: JSON.stringify({message: text})});
     typing.remove(); bubble("assistant", j.answer || "(no answer)", {tools: j.tools, secs: j.seconds});
   } catch (e) {
-    typing.remove(); if (e.message !== "unauthorized") bubble("assistant", "Something went wrong (" + e.message + "). Try again.", {error: true});
+    typing.remove(); bubble("assistant", "Something went wrong (" + e.message + "). Try again.", {error: true});
   }
   busy = false; $("status").textContent = "online"; $("status").classList.add("idle"); $("send").disabled = !$("q").value.trim(); $("q").focus();
 }
@@ -295,10 +297,15 @@ $("back").onclick = () => $("app").classList.remove("in-chat");
 $("sideSuggest").innerHTML = SUGGEST.map(s => '<button class="row sug"><span class="preview">' + esc(s) + "</span></button>").join("");
 $("sideSuggest").querySelectorAll("button").forEach(b => b.onclick = () => { $("app").classList.add("in-chat"); ask(b.textContent); });
 $("gateForm").onsubmit = async e => {
-  e.preventDefault(); tok = $("tok").value.trim(); if (!tok) return;
-  try { await api("status"); localStorage.setItem("oatok", tok); $("gate").classList.remove("show"); start(); }
-  catch (_) { $("gateErr").textContent = "That token was not accepted."; }
+  e.preventDefault(); const before = tok; tok = $("tok").value.trim(); if (!tok) { tok = before; return; }
+  try {
+    const me = await api("whoami");  // answers guests too: `token` says whether this token named a user
+    if (!me.token) throw new Error("not a known token");
+    localStorage.setItem("oatok", tok); $("tok").value = ""; $("gate").classList.remove("show"); start();
+  } catch (_) { tok = before; $("gateErr").textContent = "That token was not accepted."; }
 };
+$("gateCancel").onclick = () => $("gate").classList.remove("show");
+$("sign").onclick = () => { if (!tok) return showGate(); tok = ""; localStorage.removeItem("oatok"); start(); };
 function start() {
   loadHistory(); loadStatus(); clearInterval(timer); timer = setInterval(loadStatus, 60000);
   if (innerWidth <= 768) $("app").classList.add("in-chat");
