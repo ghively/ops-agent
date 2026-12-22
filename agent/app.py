@@ -35,6 +35,12 @@ _missing = [v for v in REQUIRED if not os.environ.get(v)]
 if _missing:
     raise SystemExit(f"ops-agent: missing required environment: {', '.join(_missing)} "
                      "(see config/agent/agent.env.example)")
+# Values that let a caller in must never be the published template text. Backend keys are not checked: a wrong one
+# only makes that backend fail.
+_placeholders = [v for v in ("AGENT_USERS", "ALERT_WEBHOOK_TOKEN") if "CHANGE_ME" in os.environ.get(v, "")]
+if _placeholders:
+    raise SystemExit(f"ops-agent: {', '.join(_placeholders)} still holds a CHANGE_ME placeholder. Set a random token "
+                     "or leave it empty (see config/agent/agent.env.example and ops.env.example)")
 KB = os.environ["KIWI_URL"].rstrip("/")
 KB_KEY = os.environ["KIWI_KEY"]
 GATEWAY = os.environ["LITELLM_URL"]

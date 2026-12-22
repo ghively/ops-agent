@@ -8,7 +8,8 @@ served with FastAPI. Front end: `../ui`. Ops tools: see `OPS.md`.
 Nothing site-specific is in the code: every address, user map and link comes from the environment
 (`config/agent/agent.env.example`, `ops.env.example`), the service map file (`config/agent/services.yaml.example`) and
 the compose variables. Required: `KIWI_URL`, `KIWI_KEY`, `LITELLM_URL`, `LITELLM_KEY` (the agent exits with a clear
-message without them); everything else is off when unset.
+message without them); everything else is off when unset. It also refuses to start while `AGENT_USERS` or
+`ALERT_WEBHOOK_TOKEN` still holds a `CHANGE_ME` placeholder; the obs-operator sidecar does the same for its token.
 
 | Container | Port | What |
 |---|---|---|

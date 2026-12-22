@@ -13,7 +13,10 @@ import base64, hmac, json, os, re, ssl, subprocess, sys, time, urllib.parse, url
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 MODE = os.environ.get("MODE", "mon")
-TOKEN = os.environ["OBS_OPERATOR_TOKEN"]
+TOKEN = os.environ.get("OBS_OPERATOR_TOKEN", "")
+if not TOKEN.strip() or "CHANGE_ME" in TOKEN:
+    raise SystemExit("obs-operator: set OBS_OPERATOR_TOKEN in /etc/obs-operator.env to a random value "
+                     "(openssl rand -base64 32); it is empty or still the template placeholder")
 BIND = os.environ.get("BIND", "127.0.0.1")
 PORT = int(os.environ.get("PORT", "9111"))
 STACK = "/opt/stack"
