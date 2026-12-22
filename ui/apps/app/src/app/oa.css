@@ -313,7 +313,8 @@
 .tool-step--declined { color: var(--ui-warn); }
 .tool-step--declined .tool-step__icon { background: rgba(242, 179, 61, 0.15); color: var(--ui-warn); }
 .oa-approval__item + .oa-approval__item { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--ui-line); }
-.oa-approval .ui-approval__details pre { max-height: 220px; overflow: auto; font-size: 11.5px; white-space: pre-wrap; word-break: break-word; }
+.oa-approval__arg { margin: 8px 0 0; font-weight: 600; }
+.oa-approval .ui-approval__details pre { max-height: 320px; overflow: auto; font-size: 11.5px; white-space: pre-wrap; word-break: break-word; }
 
 /* CopilotKit's prose styles wrap inline code in literal backticks; the code chip already says "code". */
 .answer-markdown code::before, .answer-markdown code::after { content: none !important; }

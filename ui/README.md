@@ -45,7 +45,8 @@ same origin (`src/lib/same-origin.ts`), so another web page cannot act with a vi
 Write a component taking `ToolCardProps` (`{name, status, parameters, result}`) in `src/components/generative-ui/oa-cards/`
 and register it by tool name in `TOOL_CARDS` in `oa-cards/registry.tsx`. Unregistered tools fall back to a chart (if the
 result is chart-shaped) or the plain tool step. Use `resultText(result)` to unwrap ag-ui-strands' JSON-encoded results.
-For a new destructive tool, add a plain-English line to `WHAT` in `approval-card.tsx`.
+For a new destructive tool, add a plain-English line to `WHAT` in
+`approval-text.ts` (`agent/tests/test_approval_list.py` fails without one).
 
 ## Develop / build
 `pnpm install && pnpm --filter @repo/app dev` (needs `OA_AGENT_URL`). Checks (in `apps/app`): `pnpm exec vitest run`,
