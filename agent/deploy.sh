@@ -34,6 +34,8 @@ DEPLOY_CT=${DEPLOY_CT:-}
 [ "${AGENT_ENV_DIR:-}" = "$DEPLOY_DIR" ] || { echo "deploy.sh: compose.env AGENT_ENV_DIR must equal DEPLOY_DIR ($DEPLOY_DIR)" >&2; exit 1; }
 case "$DEPLOY_SSH" in /*) ;; *) [ -e "$REPO/${DEPLOY_SSH%% *}" ] && DEPLOY_SSH="$REPO/$DEPLOY_SSH" ;; esac
 UI_DIR="$REPO/ui"
+# where the agent port is published on the host (compose AGENT_BIND)
+case "${AGENT_BIND:-}" in ""|0.0.0.0) HEALTH_HOST=127.0.0.1 ;; *) HEALTH_HOST=$AGENT_BIND ;; esac
 UI_IMAGE=${UI_IMAGE:-ops-agent-ui:local}
 
 PAY=$(mktemp -d "${TMPDIR:-/tmp}/oa-deploy.XXXXXX")
@@ -65,11 +67,12 @@ rm -rf "\$D/ui" && mkdir -p "\$D/ui" && tar xzf ui.tgz -C "\$D/ui"
 gunzip -c ui-image.tar.gz | docker load -q
 cd "\$D/app"
 docker compose build -q agent
-OA_APPROVAL_SELFTEST=$SELF docker compose up -d --remove-orphans 2>&1 | tail -2
+OA_APPROVAL_SELFTEST=$SELF docker compose up -d --remove-orphans
 [ -f /etc/default/ops-agent-egress ] && systemctl restart ops-agent-egress.service
 sleep 12
 docker ps --format '{{.Names}} {{.Status}}'
-curl -s "localhost:\${AGENT_PORT:-${AGENT_PORT:-8080}}/health"; echo
+curl -fsS "http://${HEALTH_HOST}:${AGENT_PORT:-8080}/health" || { echo "deploy.sh: the agent does not answer /health; see: docker logs ${AGENT_CONTAINER:-ops-agent}" >&2; exit 1; }
+echo
 RUN
 echo "shipping to ${DEPLOY_CT:+CT $DEPLOY_CT via }$DEPLOY_SSH:$DEPLOY_DIR"
 # One uncompressed outer tar (the image inside is already gzipped).

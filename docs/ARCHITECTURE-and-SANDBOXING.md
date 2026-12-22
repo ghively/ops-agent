@@ -41,7 +41,7 @@ how far that has been checked in this repository.
 | Layer | Control | Tested |
 |---|---|---|
 | Container | agent (uid 1000) and UI (uid 1001) non-root, `cap_drop: ALL`, `no-new-privileges`, read-only root filesystem + tmpfs, memory and pid limits | compose files only; not checked by CI |
-| Egress | optional `DOCKER-USER` allowlists (`agent/egress/`): the agent reaches only listed ip:ports, the UI only the agent's API | not covered by automated tests |
+| Egress | optional allowlists in `DOCKER-USER` and `INPUT` (`agent/egress/`): the agent reaches only its compose peers and listed ip:ports, on the Docker host too, the UI only the agent's API | the generated rules (`agent/tests/test_egress.py`); not with real container traffic |
 | Knowledge | read key (scope read) for search and read; a separate write key bound to the `runs` space for `kb_save`, so the curated space cannot be written by the agent | depends on KiwiFS key scopes (`config/kiwifs/config.toml`); `deploy/DEPLOY.md` step 1 has the manual checks |
 | Model gateway | LiteLLM virtual key limited to the agent's routes with a monthly budget; the master key stays off the agent host | manual checks in `deploy/DEPLOY.md` step 2 |
 | Tools | each tool calls one fixed backend; there is no shell tool, no file-system tool and no free-form HTTP tool | by construction; `docs/TOOLS.md` is generated from the code |

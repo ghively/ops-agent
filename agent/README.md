@@ -88,9 +88,12 @@ Silence button now sends the assistant an exact-match request, and `grafana_sile
   healthchecks, fixed IPs on the compose network.
 - Optional egress allowlist: `egress/ops-agent-egress.sh` (systemd `ops-agent-egress.service`, run after docker and by
   deploy.sh) puts an `OA-AGENT-EGRESS` chain in `DOCKER-USER` for the agent's IP: established traffic and the compose
-  subnet, then only TCP to the listed ip:ports; everything else is rejected. With `UI_IP` + `EGRESS_ALLOW_UI` an
-  `OA-UI-EGRESS` chain limits the UI to the agent's API (the CopilotKit runtime and `/api/agent` call the agent
-  server-side). The script is not covered by automated tests.
+  subnet, then only TCP to the listed ip:ports; everything else is rejected. An `OA-AGENT-HOST` chain in `INPUT` does the
+  same for the Docker host itself, so a service on that host (obs-operator, for example) must be listed too. With `UI_IP`
+  + `EGRESS_ALLOW_UI` the matching `OA-UI-*` chains limit the UI to the agent's API (the CopilotKit runtime and
+  `/api/agent` call the agent server-side). All rules are loaded at once: a bad entry makes the script fail and leaves the
+  old rules in place, which on a first run means no allowlist. `tests/test_egress.py` checks the generated rules, not
+  real container traffic.
 
 ## Deploy and test
 - Single host: `deploy/compose/` (see `deploy/DEPLOY.md`).
