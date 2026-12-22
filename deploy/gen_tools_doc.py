@@ -204,9 +204,9 @@ def collect_env(roots: list[Path]) -> dict[str, list[str]]:
 
 ROUTE_DESC = {
     "/": "classic single-page chat (HTML)", "/health": "liveness + model route name",
-    "/whoami": "identity the agent resolved for this request", "/status": "probe every SERVICES_JSON URL",
-    "/chat": "classic chat turn (read-only tools; guests: GUEST_TOOLS); body {message, session?}",
-    "/history": "the caller's past classic-chat sessions",
+    "/whoami": "identity the agent resolved for this request, and whether a valid token was sent", "/status": "probe every SERVICES_JSON URL",
+    "/chat": "classic chat turn (read-only tools; guests: GUEST_TOOLS); body {message}",
+    "/history": "the caller's classic-chat conversation (last 60 messages)",
     "/alerts/webhook": "Alertmanager webhook receiver (stores alerts for the inbox)",
     "/panel/alerts": "alert inbox: Alertmanager/Grafana firing + Wazuh + webhook history + checks",
     "/panel/audit": "approval audit log (decision, result, undo hint)",

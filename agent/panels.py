@@ -265,7 +265,7 @@ def _read_map_source():
             print(f"service map: cannot read SERVICE_MAP_FILE={path}: {e}; showing the agent only", flush=True)
             return {}
         if path.endswith((".yaml", ".yml")):
-            import yaml  # PyYAML ships with the agent image (strands/mcp dependency)
+            import yaml
             return yaml.safe_load(text) or {}
         return json.loads(text or "{}")
     return json.loads(inline) if inline else {}

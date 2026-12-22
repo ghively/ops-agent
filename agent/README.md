@@ -105,7 +105,7 @@ Silence button now sends the assistant an exact-match request, and `grafana_sile
 - `tests/` (`pytest` from the repo root, run in CI): offline, fake model, no network. The approval list (every tool
   that writes needs approval), guest limits, the approval bridge through `/agui` (decline → cancelled, approve → runs,
   audit rows, native AG-UI resumes audited too), panels refusing guests, the panel Silence button's limits, JSON-only
-  POSTs, and Tailscale login mapping.
+  POSTs, host names, Tailscale login mapping, start-up checks, the sidecar's logic and the generated egress rules.
 - `e2e.sh`: a few questions through `/chat` against a running deployment (edit them for your KB).
 - `test_ops_tools.py`: live smoke test of every ops tool against a running deployment (see its header; it makes real,
   reverted changes).

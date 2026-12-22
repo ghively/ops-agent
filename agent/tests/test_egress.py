@@ -18,8 +18,9 @@ def egress(tmp_path):
 
     def run(**values):
         (tmp_path / "env").write_text("".join(f'{k}="{v}"\n' for k, v in values.items()))
-        done = subprocess.run(["sh", str(SCRIPT)], capture_output=True, text=True, timeout=30,
-                              env={"PATH": f"{bin_dir}:{os.environ['PATH']}", "EGRESS_ENV_FILE": str(tmp_path / "env")})
+        env = dict(os.environ, EGRESS_ENV_FILE=str(tmp_path / "env"))
+        env["PATH"] = f"{bin_dir}:{env['PATH']}"
+        done = subprocess.run(["sh", str(SCRIPT)], capture_output=True, text=True, timeout=30, env=env)
         calls = log.read_text().splitlines() if log.exists() else []
         return done, calls, loaded.read_text().splitlines() if loaded.exists() else None
     return run

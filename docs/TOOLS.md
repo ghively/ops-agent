@@ -458,9 +458,9 @@ Identity order (`user_of`): bearer token from `AGENT_USERS` -> `Tailscale-User-L
 | GET | `/` | `page` (app.py:459) |  | none | classic single-page chat (HTML) |
 | POST | `/agui` | `PerUserAgents (ag-ui-strands)` (app.py:444) | RunAgentInput (AG-UI) | identity via agui_identity; guests get GUEST_TOOLS only | AG-UI stream: text, tool steps, approval interrupts |
 | POST | `/alerts/webhook` | `alerts_webhook` (app.py:540) |  | Bearer ALERT_WEBHOOK_TOKEN | Alertmanager webhook receiver (stores alerts for the inbox) |
-| POST | `/chat` | `chat` (app.py:569) | body | identity resolved; guests get no stored conversation | classic chat turn (read-only tools; guests: GUEST_TOOLS); body {message, session?} |
+| POST | `/chat` | `chat` (app.py:569) | body | identity resolved; guests get no stored conversation | classic chat turn (read-only tools; guests: GUEST_TOOLS); body {message} |
 | GET | `/health` | `health` (app.py:454) |  | none | liveness + model route name |
-| GET | `/history` | `history` (app.py:552) |  | identity resolved; guests get no stored conversation | the caller's past classic-chat sessions |
+| GET | `/history` | `history` (app.py:552) |  | identity resolved; guests get no stored conversation | the caller's classic-chat conversation (last 60 messages) |
 | GET | `/panel/alerts` | `panel_alerts` (app.py:484) |  | 403 for guests (needs token / Tailscale / LAN identity) | alert inbox: Alertmanager/Grafana firing + Wazuh + webhook history + checks |
 | GET | `/panel/audit` | `panel_audit` (app.py:515) |  | 403 for guests (needs token / Tailscale / LAN identity) | approval audit log (decision, result, undo hint) |
 | GET | `/panel/chart` | `panel_chart` (app.py:530) | query, minutes, step | 403 for guests (needs token / Tailscale / LAN identity) | PromQL range query as chart JSON |
@@ -471,7 +471,7 @@ Identity order (`user_of`): bearer token from `AGENT_USERS` -> `Tailscale-User-L
 | POST | `/panel/slash` | `panel_slash` (app.py:535) | body | 403 for guests (needs token / Tailscale / LAN identity) | slash commands answered without the model |
 | GET | `/panel/spend` | `panel_spend` (app.py:525) |  | 403 for guests (needs token / Tailscale / LAN identity) | LiteLLM virtual-key spend vs budget (/key/info) |
 | GET | `/status` | `status` (app.py:464) |  | none | probe every SERVICES_JSON URL |
-| GET | `/whoami` | `whoami` (app.py:448) |  | identity resolved (guest allowed) | identity the agent resolved for this request |
+| GET | `/whoami` | `whoami` (app.py:448) |  | identity resolved (guest allowed) | identity the agent resolved for this request, and whether a valid token was sent |
 
 ### UI proxy allowlist (`ui/apps/app/src/app/api/agent/[...path]/route.ts`)
 

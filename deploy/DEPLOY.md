@@ -371,7 +371,8 @@ cd deploy/compose && cp .env.example .env && sudoedit .env    # AGENT_ENV_DIR=$D
 #   AGENT_BIND / UI_BIND: 127.0.0.1 (default) when tailscale serve or the proxy runs on this host; this host's private
 #   address (10.0.0.25 below) when it, Alertmanager's webhook or the checks below come from another host
 docker compose up -d --build                                  # agent + ui
-# or with KiwiFS and LiteLLM on the same box:  docker compose --profile kb --profile llm up -d --build
+# or with KiwiFS and LiteLLM on the same box (steps for litellm.env and the internal URLs: README quick start):
+#   docker compose --profile kb --profile llm up -d --build
 ```
 
 **B. Workstation-driven deploy into an LXC/VM**: copy `config/site.example/` to `config/<site>/` and fill in
@@ -403,7 +404,8 @@ Offline tests (no network, fake model) from a checkout with the Python deps inst
 `pip install -r agent/requirements.txt pytest httpx && pytest` (repo root; `agent/tests/`, also run in CI). They check
 that every tool that writes to a backend needs approval, that guests get only the knowledge-base and status tools,
 the approval round trip through `/agui` (also a native AG-UI resume is audited), that panels refuse guests, the panel
-Silence button's limits, JSON-only POSTs and the Tailscale login mapping.
+Silence button's limits, JSON-only POSTs, host names, the Tailscale login mapping, the obs-operator sidecar's logic and the
+generated egress rules.
 
 ## 6. UI
 

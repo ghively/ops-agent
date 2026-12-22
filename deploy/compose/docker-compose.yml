@@ -5,7 +5,7 @@
 #   cp ../../config/agent/ops.env.example ops.env
 #   cp ../../config/agent/services.yaml.example services.yaml   # service map (edit)
 #   docker compose up -d --build                                # agent + ui only (KiwiFS/LiteLLM elsewhere)
-#   docker compose --profile kb --profile llm up -d --build     # everything on this host
+#   docker compose --profile kb --profile llm up -d --build     # everything on this host (needs kiwi.env, litellm.env: README)
 # With the kb/llm profiles, point agent.env at the internal names: KIWI_URL=http://kiwifs:3333,
 # LITELLM_URL=http://litellm:4000/v1. Observability (Prometheus/Loki/Grafana/Alertmanager/Wazuh + obs-operator)
 # is deployed separately (deploy/DEPLOY.md step 3-4); without it those tools just return errors.
@@ -115,7 +115,6 @@ services:
       - ${KIWI_DATA:-/srv/kiwifs}/joint:/data
       - ${KIWI_DATA:-/srv/kiwifs}/runs:/data-runs
     networks: [ops]
-    # In config.toml set [search.vector.embedder] base_url = "http://ollama-embed:11434" for this layout.
 
   # ---- optional: LiteLLM on this host (profile llm). Uses ../../config/litellm/config.yaml + litellm.env. -------
   litellm-db:

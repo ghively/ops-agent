@@ -19,16 +19,15 @@ every site-specific value removed. Checks run against it:
 | Check | Result |
 |---|---|
 | `ruff check --select F,E9,B .` | clean |
-| `pytest` (offline: fake model, no backends, no network) | 78 passed: approval list, guest limits, the approve/decline round trip through `/agui` (CopilotKit and native AG-UI resumes), audit rows, panels refusing guests, the panel Silence button going through the approval card, JSON-only POSTs, Tailscale login mapping, snapshot checks |
-| UI `eslint`, `tsc --noEmit`, `vitest run` | 0 problems, clean, 27 passed (including the same-origin check on the UI's POST routes) |
+| `pytest` (offline: fake model, no backends, no network) | 135 passed: approval list, guest limits, the approve/decline round trip through `/agui` (CopilotKit and native AG-UI resumes), audit rows, panels refusing guests, the panel Silence button going through the approval card, JSON-only POSTs, host names, Tailscale login mapping, start-up with placeholder tokens, whole-file edits, snapshot checks, the obs-operator sidecar (validation, reload, rollback, log filter) and the generated egress rules |
+| UI `eslint`, `tsc --noEmit`, `vitest run` | 0 problems, clean, 35 passed (including the full arguments on the approval card and the same-origin and host-name checks on the UI's routes) |
 | UI production build (`next build`) | builds |
 | `docker compose config` for `deploy/compose/` (all profiles), `agent/`, `config/kiwifs/`, `config/litellm/`, `obs-operator/stack/` | all parse |
 | `sh -n` on every shell script | OK |
 | `deploy/gen_tools_doc.py --check-env` (every variable the code reads is documented) | 0 undocumented |
 
-The same checks run in CI (`.github/workflows/ci.yml`), except the compose and shell checks, the UI build and the
-audit. Dependabot (`.github/dependabot.yml`) opens weekly update pull requests for the UI, the agent, the Dockerfiles
-and the workflow actions.
+The same checks run in CI (`.github/workflows/ci.yml`), except the compose and shell checks and the UI build. Dependabot
+(`.github/dependabot.yml`) opens pull requests for security updates only.
 
 Both images (agent and UI) were also built and started once with a scripted stand-in model and a recording fake
 backend, to check the Silence button: the click raised the approval card with nothing sent, a decline sent nothing,
@@ -71,16 +70,30 @@ cp ../../config/agent/ops.env.example ops.env         # observability endpoints;
 cp ../../config/agent/services.yaml.example services.yaml
 chmod 600 agent.env ops.env
 docker compose up -d --build                          # agent + UI; KiwiFS and LiteLLM elsewhere
-# or everything on this host: docker compose --profile kb --profile llm up -d --build
 ```
 
-Every port is published on `127.0.0.1` only, so open `http://127.0.0.1:8090` on that host, or put `tailscale serve`
-or a reverse proxy in front (`deploy/exposure/`). To reach it from other machines directly, set `UI_BIND` (and
+To run KiwiFS and LiteLLM on the same host as well, first create the KiwiFS directories and `kiwi.env` (`deploy/DEPLOY.md`
+step 1, up to "Start"), then fill in `litellm.env` and start both profiles. The agent's `KIWI_KEY` and `LITELLM_KEY` come
+from steps 1 and 2 of the same guide.
+
+```sh
+cp ../../config/litellm/.env.example litellm.env      # fill in; POSTGRES_PASSWORD also goes in .env
+chmod 600 litellm.env
+# in agent.env: KIWI_URL=http://kiwifs:3333 and LITELLM_URL=http://litellm:4000/v1
+docker compose --profile kb --profile llm up -d --build
+docker exec kiwifs-ollama ollama pull nomic-embed-text
+docker exec litellm-ollama ollama pull qwen3:8b       # only for the local fallback route
+```
+
+Every port is published on `127.0.0.1` only, so open `http://127.0.0.1:8090` on that host, or put `tailscale serve` or
+a reverse proxy in front (`deploy/exposure/`). To reach it from other machines directly, set `UI_BIND` (and
 `AGENT_BIND` for the agent's port) in `.env` to a private address; anyone who can reach those ports can use the app as
-a guest. The UI has no login: it signs you in only through Tailscale identity (`tailscale serve`, with each full login
-listed in `TAILSCALE_USER_MAP`) or LAN auto sign-in; otherwise you are `guest` (knowledge-base tools and service
-status only, no panels, cannot approve). Bearer tokens from `AGENT_USERS` work on the agent's own port (`:8080`: the
-classic chat page and the API), not in the UI. The full guide, including how to create every credential, is `deploy/DEPLOY.md`. The KiwiFS image in the compose files is a community build from Docker Hub, pinned by digest.
+a guest. A public DNS name also has to be listed in `ALLOWED_HOSTS` in `.env`. The UI has no login: it signs you in
+only through Tailscale identity (`tailscale serve`, with each full login listed in `TAILSCALE_USER_MAP`) or LAN auto
+sign-in; otherwise you are `guest` (knowledge-base tools and service status only, no panels, cannot approve). Bearer
+tokens from `AGENT_USERS` (none by default) work on the agent's own port (`:8080`: the classic chat page and the API),
+not in the UI. The full guide, including how to create every credential, is `deploy/DEPLOY.md`. The KiwiFS image in
+the compose files is a community build from Docker Hub, pinned by digest.
 
 ## Security model
 

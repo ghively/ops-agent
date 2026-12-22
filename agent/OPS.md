@@ -15,7 +15,7 @@ a backend whose URL is not set makes its tools return `error: ... not configured
 The sidecar is a stdlib-Python systemd service instead of a Docker container: it has to run `systemctl`
 for promtail / node-exporter / Wazuh services (host systemd units), use the host `docker` CLI and `git`;
 a container would need the Docker socket plus host PID/systemd access. It binds to one address and needs a bearer
-token on everything except `GET /health`. See the security section of the top-level README for its limits (it runs
+token on everything except `GET /health`. See "Known security limits" in `docs/ARCHITECTURE-and-SANDBOXING.md` (it runs
 as root and speaks plain HTTP).
 
 ## Credentials (names only)
